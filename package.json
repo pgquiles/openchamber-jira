@@ -77,8 +77,8 @@
     "zip": "rm -f openchamber-jira.zip && zip -r openchamber-jira.zip package.json README.md icon.svg service/main.js"
   },
   "devDependencies": {
-    "@openchamber/sdk": "2.8.0",
-    "@types/node": "^26.6.6",
+    "@openchamber/sdk": "2.8.1",
+    "@types/node": "^26.6.11",
     "bun": "1.4.5",
     "typescript": "^7.0.2"
   },
