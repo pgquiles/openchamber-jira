@@ -40,6 +40,7 @@ type CallOptions<M extends TrackerProviderMethod> = {
 };
 
 let jira: FakeJira;
+let secondSite: FakeJira;
 let serverDeployment: FakeJira;
 let authRequired: FakeJira;
 let redirectServer: ReturnType<typeof Bun.serve>;
@@ -91,6 +92,7 @@ const startService = async (): Promise<{ service: ChildProcess; port: number }> 
 
 beforeAll(async () => {
   jira = await startFakeJira();
+  secondSite = await startFakeJira();
   serverDeployment = await startFakeJira({ deploymentType: 'Server' });
   authRequired = await startFakeJira({ requireAuth: true });
   redirectServer = Bun.serve({
@@ -174,7 +176,7 @@ afterAll(async () => {
   callback?.stop(true);
   redirectServer?.stop(true);
   htmlServer?.stop(true);
-  await Promise.all([jira?.close(), serverDeployment?.close(), authRequired?.close()]);
+  await Promise.all([jira?.close(), secondSite?.close(), serverDeployment?.close(), authRequired?.close()]);
 });
 
 let requests = 0;
@@ -860,5 +862,49 @@ describe('failures', () => {
       body: JSON.stringify({ hello: 'world' }),
     });
     expect(response.status).toBe(400);
+  });
+});
+
+describe('several sites', () => {
+  test('keeps each site\'s items, links, and writes on that site', async () => {
+    const onA = jira.issues.get('PROJ-1');
+    const onB = secondSite.issues.get('PROJ-1');
+    if (!onA || !onB) throw new Error('the fake sites are missing PROJ-1');
+    const titleA = onA.summary;
+    const titleB = onB.summary;
+    try {
+      onA.summary = 'Login fails on site A';
+      onB.summary = 'Login fails on site B';
+
+      const itemA = await call('items.get', { token: 'jira-token', account: ACCOUNT, input: { id: 'PROJ-1' } });
+      const itemB = await call('items.get', {
+        token: 'jira-token', account: ACCOUNT, input: { id: 'PROJ-1' }, origin: secondSite.origin,
+      });
+      expect(itemA.ok && itemA.data.item).toMatchObject({
+        identifier: 'PROJ-1', title: 'Login fails on site A', url: `${jira.origin}/browse/PROJ-1`,
+      });
+      expect(itemB.ok && itemB.data.item).toMatchObject({
+        identifier: 'PROJ-1', title: 'Login fails on site B', url: `${secondSite.origin}/browse/PROJ-1`,
+      });
+
+      const writesA = jira.requests.length;
+      const writesB = secondSite.requests.length;
+      await call('comments.create', {
+        token: 'jira-token', account: ACCOUNT, input: { identifier: 'PROJ-1', body: 'Only site A' },
+      });
+      await call('comments.create', {
+        token: 'jira-token', account: ACCOUNT, input: { identifier: 'PROJ-1', body: 'Only site B' }, origin: secondSite.origin,
+      });
+
+      const commentsA = jira.requests.slice(writesA).filter((request) => request.path === '/rest/api/3/issue/PROJ-1/comment');
+      const commentsB = secondSite.requests.slice(writesB).filter((request) => request.path === '/rest/api/3/issue/PROJ-1/comment');
+      expect(commentsA).toHaveLength(1);
+      expect(commentsB).toHaveLength(1);
+      expect(commentsA[0]?.body).toContain('Only site A');
+      expect(commentsB[0]?.body).toContain('Only site B');
+    } finally {
+      onA.summary = titleA;
+      onB.summary = titleB;
+    }
   });
 });

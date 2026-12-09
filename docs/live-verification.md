@@ -17,9 +17,11 @@ real project names, issue keys, titles, people, or account data.
       comments**, and **Transition issues** in the test project.
 - [ ] An API token for that account, kept out of the repository and out of
       screenshots.
-- [ ] A separate OpenChamber profile or data directory. OpenChamber 2.8.0 stores
-      one Jira site per tracker, so using the normal profile would require
-      replacing the existing connection.
+- [ ] A separate OpenChamber profile or data directory. OpenChamber 2.8.0–2.9.1
+      stores one Jira site per tracker, so using the normal profile would
+      require replacing the existing connection. From the release after 2.9.1
+      the site lives on each account, so the two-site run below can share one
+      profile and keep both connections.
 - [ ] Extension installed from the folder or the release ZIP. Record the
       version and the commit or ZIP checksum.
 
@@ -53,6 +55,20 @@ Record the environment once:
 | 13 | Token revoked | Revoke the API token in Atlassian; the next call fails with 401 and the account needs attention. | | |
 | 14 | Recovery | Connect a fresh token; the account recovers without reinstalling the extension. | | |
 | 15 | Read-only comments | The issue detail shows comments but no composer; the only user-facing writes are state changes and session comments. | | |
+
+## Two-site run (OpenChamber after 2.9.1)
+
+Checks 1–15 use one site. Repeat them on a second disposable site, then, on the
+OpenChamber release after 2.9.1 only, add these checks. Skip the section on
+2.8.0–2.9.1, where the tracker keeps one site per extension.
+
+| # | Check | Expected | Result | Notes / evidence |
+| --- | --- | --- | --- | --- |
+| S1 | Add a second site | **Add account** asks for the site, prefilled with the active account's; a credential for the second site connects as its own account. | | |
+| S2 | Two accounts at once | Both accounts stay listed and switchable; neither replaces the other. | | |
+| S3 | Isolation | The same project key (or issue key) on both sites shows each site's own item, statuses, and priorities; a write on one site never appears on the other. | | |
+| S4 | Links and session comments | A pasted link to site A opens site A's item while site B is active; a session started on site A keeps commenting there after switching to B. | | |
+| S5 | Disconnect one | Disconnecting site A leaves site B connected and usable; site A's links read as unavailable instead of resolving against site B. | | |
 
 ## Screenshots
 

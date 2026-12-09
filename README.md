@@ -15,7 +15,8 @@ it and reaches Jira only through OpenChamber's outbound proxy.
 - Latest ZIP: <https://github.com/pgquiles/openchamber-jira/releases/latest/download/openchamber-jira.zip>
 
 Requires OpenChamber **2.8.0** or newer, and a Jira **Cloud** site. Jira Server
-and Data Center are refused.
+and Data Center are refused. Several Jira sites connected at once need the
+OpenChamber release after 2.9.1; on 2.8.0–2.9.1 the tracker keeps one site.
 
 ## Install
 
@@ -61,23 +62,32 @@ The extension checks `/rest/api/3/serverInfo` first, then identifies the account
 through `/rest/api/3/myself`. A private site that redirects an unauthenticated
 request to its sign-in page is still recognized as Jira Cloud.
 
-### More than one account on the same site
+### More than one account, on one site or several
 
 The manifest declares `multipleAccounts`, so once the first account is connected
-the card offers **Add account**. The new credential is verified against the same
-site and becomes the active account; the board's account picker and the card
-switch between them. Each account keeps its own token and permissions, which
-suits a shared workstation or a personal account plus a service account.
+the card offers **Add account**. The new credential becomes the active account;
+the board's account picker and the card switch between them. Each account keeps
+its own token and permissions, which suits a shared workstation or a personal
+account plus a service account.
 
-A second **site** is not possible in OpenChamber 2.8.0. The host stores one
-instance per tracker and, once an account exists, neither asks for a site nor
-accepts a different one. **Add account** therefore checks the credential against
-the site already connected: a user who is not a member there gets 401, and a
-user who is a member gets an account on the wrong site. This needs the host to
-keep an instance per account
-([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653)),
-tracked as [#9](https://github.com/pgquiles/openchamber-jira/issues/9). To move
-to another site, disconnect every account; the site field comes back.
+OpenChamber keeps the **Jira site with each account** from the release after
+2.9.1 ([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653),
+[#7815](https://github.com/openchamber/openchamber/pull/7815)). On that host
+**Add account** asks for the site again, prefilled with the active account's,
+so two Atlassian organizations can stay connected at once. Each account's
+projects, statuses, priorities, filters, and writes go to its own site; a
+pasted link or a session comment keeps the site it was made on, and
+disconnecting one account leaves the other connected. The extension needs no
+extra setting for this: every call it serves already carries the account's own
+site.
+
+In OpenChamber 2.8.0 through 2.9.1 the tracker still stores one site per
+extension. **Add account** then checks the credential against the site already
+connected: a user who is not a member there gets 401, and a user who is a member
+gets an account on the wrong site. To move to another site on those releases,
+disconnect every account; the site field comes back. Live verification of the
+two-site path is tracked as
+[#9](https://github.com/pgquiles/openchamber-jira/issues/9).
 
 ### Jira permissions
 
@@ -109,7 +119,7 @@ board**, and the picker is in the **composer**.
 | Issues board | `Ctrl+K` then `B` (`Cmd+K` then `B` on macOS), or the Command Palette → **Show or hide issues and PRs** | Choose **Jira** in the source menu at the top. The board opens on the repository tab when the project is a Git repository; the Jira tab is beside it. It remembers the tab you chose. |
 | Composer | Click the **+** (Add attachment) button at the bottom-left of the composer → **Link Jira Issue** | The Jira picker: search, people, state, priority, and project filters. The `@` menu is OpenChamber's file mention picker; it does not list Jira issues. |
 | Issue detail | Select an issue on the board, or open a `https://your-site.atlassian.net/browse/KEY-123` link | Description, comments, parent and children, and the available state changes, in the Tracker panel or tab. |
-| Settings | **Settings → Integrations → Extension accounts → Jira** | Connect or disconnect an account, add another account on the same site, choose project mapping, and turn session comments on or off. It is not the issue list. |
+| Settings | **Settings → Integrations → Extension accounts → Jira** | Connect or disconnect an account, add another account on the same or another site (the latter on the OpenChamber release after 2.9.1), choose project mapping, and turn session comments on or off. It is not the issue list. |
 
 The Jira tab and the composer action appear only while the account is
 connected. If the board is already open, choose **Jira** from its source menu.
@@ -125,13 +135,15 @@ the change fails with Jira's own 400 error, which names the missing fields
 (a custom field by display name and id, so it stays searchable); finish that
 step in Jira from the issue's header link.
 
-**Comments are read-only.** OpenChamber 2.8.0 shows an issue's comments but
-draws no composer for tracker items. The tracker contract's `comments.create`
+**Comments are read-only here.** This extension shows an issue's comments but
+does not declare the item reply box. The tracker contract's `comments.create`
 is wired only to the optional **Session comments** setting, which posts a
-session summary when a session starts, finishes, or fails. Adding a comment of
-your own from the detail view is a host-side gap, tracked upstream in
-[openchamber#7641](https://github.com/openchamber/openchamber/issues/7641);
-the extension already implements the write.
+session summary when a session starts, finishes, or fails. OpenChamber now
+draws a reply box for an extension that declares `capabilities.comments`
+([openchamber#7641](https://github.com/openchamber/openchamber/issues/7641)),
+but that key does not exist in the OpenChamber 2.8.0 contract this extension
+targets. Turning it on waits for the next minimum host version and the SDK
+release that carries the key; the extension already implements the write.
 
 **No rail panel (proposed in #16).** The right rail is OpenChamber's strip of
 panel icons beside the chat (Git, Files, Terminal, and any extension with a
@@ -197,7 +209,7 @@ manifest change for Jira.
 | Empty picker | The default view is **open issues you can see**; check the state filter, project access, and that the Jira account is the one you expect. Choose **Assigned to me** to narrow it to your queue. |
 | Connected, but no issues show | Open the **issues board** (`Ctrl/Cmd+K` then `B`) and choose the **Jira** tab, or use **+ → Link Jira Issue** in the composer. Settings shows only the connection and mapping. Typing `@` opens file mentions, not Jira. |
 | Can't reach a project in the board's project picker | OpenChamber 2.8.0 draws that menu without a scrollbar when a site has many projects. This is a host bug, not the extension; it is fixed on OpenChamber `main` by [#7430](https://github.com/openchamber/openchamber/pull/7430) and ships in the next release. On 2.8.0, use the composer's **+ → Link Jira Issue** picker, which has its own project filter and search. |
-| No comment box in the issue detail | Read-only by host design in 2.8.0: comments are shown, but no tracker comment composer is drawn. `comments.create` is used only by **Session comments**. Tracked upstream in [openchamber#7641](https://github.com/openchamber/openchamber/issues/7641). |
+| No comment box in the issue detail | Comments are shown, but this extension does not declare `capabilities.comments`, so OpenChamber draws no reply box. `comments.create` is used only by **Session comments**. The capability key needs a newer host and SDK than the 2.8.0 contract this extension targets ([openchamber#7641](https://github.com/openchamber/openchamber/issues/7641)). |
 | Can't change status in the composer picker's preview | Expected: that preview only selects and links. Open the issue from the **issues board**; its detail has the state menu. |
 | 429 | Jira rate-limited the site. The extension waits for `Retry-After` on reads (up to 3 attempts, 10 s total) and shows Jira's message with the reset time when it gives up. Writes are not retried. |
 | “Only Jira Cloud is supported” | The URL points at Jira Server or Data Center. |
@@ -237,8 +249,9 @@ manifest change for Jira.
 - Jira **Cloud** only.
 - Comments are read in one page of up to 100 per issue. If the newest comments
   still exceed OpenChamber's response size, the oldest ones are left out.
-- The issue detail shows comments read-only in OpenChamber 2.8.0; a user
-  comment composer for tracker items is a host gap
+- The issue detail shows comments read-only here: OpenChamber now offers an
+  item reply box to extensions that declare `capabilities.comments`, but that
+  key is newer than the 2.8.0 contract this extension targets
   ([openchamber#7641](https://github.com/openchamber/openchamber/issues/7641)).
   The extension implements `comments.create`; OpenChamber currently calls it
   only for session comments.
@@ -277,10 +290,12 @@ manifest change for Jira.
   not know appears as `[nodeType]` rather than disappearing.
 - Project mapping and session comments are optional OpenChamber features; turn
   them on from the Jira account card after connecting.
-- Several accounts can be connected to the same Jira site and switched from the
-  board or the account card. Several **sites** cannot: OpenChamber 2.8.0 stores
-  one instance per tracker, so the site field disappears after the first account
+- Several accounts can be connected and switched from the board or the account
+  card. From the OpenChamber release after 2.9.1 they may live on different Jira
+  sites, each with its own token, projects, and links
   ([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653)).
+  On 2.8.0–2.9.1 the site field disappears after the first account, because the
+  host stores one instance per tracker.
 
 ## Roadmap
 
@@ -307,10 +322,13 @@ Ordered by what unlocks the most:
 5. **More Jira fields**: surface sprint, story points, due date, and
    components where the tracker contract allows
    ([#6](https://github.com/pgquiles/openchamber-jira/issues/6)).
-6. **Several Jira sites per OpenChamber** — several accounts on one site work
-   now; a second site needs the host to store an instance per account
-   ([#9](https://github.com/pgquiles/openchamber-jira/issues/9),
-   [openchamber#7653](https://github.com/openchamber/openchamber/issues/7653)).
+
+**Done upstream:** several Jira sites per OpenChamber. The tracker host now
+keeps an instance per account
+([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653),
+[#7815](https://github.com/openchamber/openchamber/pull/7815)), so the
+extension's second-site support needs a live run on the release after 2.9.1
+rather than more code ([#9](https://github.com/pgquiles/openchamber-jira/issues/9)).
 
 The 15-point [live verification checklist](docs/live-verification.md) was run
 against a disposable Jira Cloud site with OpenChamber 2.8.0. The 0.3.0 run
