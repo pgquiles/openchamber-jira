@@ -138,17 +138,17 @@ handler also posts the optional **Session comments** summary when a session
 starts, finishes, or fails. You need the **Add comments** permission in the
 issue's project; without it the reply fails with Jira's own message.
 
-**No rail panel (proposed in #16).** The right rail is OpenChamber's strip of
+**No rail panel yet (proposed in #16).** The right rail is OpenChamber's strip of
 panel icons beside the chat (Git, Files, Terminal, and any extension with a
-panel page). This extension's `contributes.panel` has no `entry`, so it draws
-no rail icon and no Jira rail panel. The tracker contract provides the board
-tab, the composer picker, and the detail view.
+panel entry). An extension that declares `contributes.panel.entry` gets a tab
+there, with the chat still in view, and its page reads the extension's own
+tracker through `host.tracker` (`list`, `get`, and `filters`). This
+extension's `contributes.panel` declares no `entry`, so it draws no tab and no
+Jira rail panel yet; the board, the composer picker, and the detail view come
+from the tracker contract.
 
-A rail panel — "Assigned to me" with issue rows — would be an extra extension
-page. OpenChamber 2.10.0 lets a guest frame read its own tracker through
-`host.tracker` (`list`, `get`, and `filters`), so the data is reachable, but the
-manifest has no slot for a panel beside the chat: `contributes.panel` is a rail
-icon that opens a page. The design and a sketch are tracked in
+A rail panel — "Assigned to me" with issue rows — is therefore an ordinary
+extension page away. The design and a sketch are tracked in
 [issue #16](https://github.com/pgquiles/openchamber-jira/issues/16); it is not
 implemented yet.
 
@@ -307,8 +307,8 @@ Ordered by what unlocks the most:
 4. **Jira rail panel** — assigned issues, filters, and one selected issue in
    the right rail, with the board a click away
    ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
-   2.10.0 gives a guest frame `host.tracker` reads, but the manifest has no slot
-   for a panel beside the chat.
+   2.10.0 gives a guest frame `host.tracker` reads and `contributes.panel.entry`
+   is the tab beside Git, Files and Terminal — this is an extension page away.
 
 **Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
 site with each account
