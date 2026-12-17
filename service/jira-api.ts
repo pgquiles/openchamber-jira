@@ -9,7 +9,15 @@ import {
 
 import { failureCode, isCustomFieldId, refusalMessage } from './jira.ts';
 
-export const outbound = createTrackerOutbound({ env: process.env });
+/**
+ * OpenChamber's outbound proxy client, created on first use so importing this
+ * module costs nothing: tests exercise its pure helpers directly.
+ */
+let outboundClient: ReturnType<typeof createTrackerOutbound> | null = null;
+export const outbound = (): ReturnType<typeof createTrackerOutbound> => {
+  if (outboundClient === null) outboundClient = createTrackerOutbound({ env: process.env });
+  return outboundClient;
+};
 
 export type JiraPerson = {
   accountId?: unknown;
@@ -167,7 +175,7 @@ export const api = async <T,>(
 ): Promise<T> => {
   const deadline = Date.now() + RETRY_BUDGET_MS;
   for (let attempt = 1; ; attempt += 1) {
-    const response = await outbound.request(call.handle, {
+    const response = await outbound().request(call.handle, {
       method,
       path,
       ...(options.query ? { query: options.query } : {}),

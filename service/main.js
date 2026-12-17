@@ -830,6 +830,12 @@ var epicLinkFieldId = (fields) => {
   const byName = typed.find((field) => typeof field?.id === "string" && typeof field?.name === "string" && field.name.trim().toLowerCase() === "epic link" && /^customfield_\d+$/.test(field.id));
   return byName ? byName.id : null;
 };
+var schemaCustomFieldId = (fields, schemaCustom) => {
+  if (!Array.isArray(fields))
+    return null;
+  const found = fields.find((field) => typeof field?.id === "string" && field.schema?.custom === schemaCustom);
+  return found ? found.id : null;
+};
 var CUSTOM_FIELD = /^customfield_\d+$/;
 var isCustomFieldId = (value) => CUSTOM_FIELD.test(value);
 var jiraFieldNames = (fields) => {
@@ -987,7 +993,12 @@ var buildJql = (input, priorityNames) => {
 };
 
 // service/jira-api.ts
-var outbound = createTrackerOutbound({ env: process.env });
+var outboundClient = null;
+var outbound = () => {
+  if (outboundClient === null)
+    outboundClient = createTrackerOutbound({ env: process.env });
+  return outboundClient;
+};
 
 class CallError extends Error {
   status;
@@ -1057,7 +1068,7 @@ var retryableRead = (method, status, attempt) => method === "GET" && (status ===
 var api = async (call, method, path, options = {}) => {
   const deadline = Date.now() + RETRY_BUDGET_MS;
   for (let attempt = 1;; attempt += 1) {
-    const response = await outbound.request(call.handle, {
+    const response = await outbound().request(call.handle, {
       method,
       path,
       ...options.query ? { query: options.query } : {},
@@ -1198,12 +1209,13 @@ var labelsOf = (labels) => {
     return [{ id: truncate(value, 1024), name, color: null }];
   }).slice(0, 100);
 };
-var summaryOf = (call, issue) => {
+var summaryOf = (call, issue, ids = { epicLink: null, sprint: null, estimate: null }) => {
   const key = textOf(issue.key) ?? (issue.id === undefined ? null : String(issue.id));
   if (!key)
     return null;
   const fields = issue.fields ?? {};
   const title = textOf(fields.summary) ?? "(no summary)";
+  const rows = itemRowsOf(issue, ids);
   return {
     id: truncate(key, 1024),
     identifier: truncate(key, 128),
@@ -1214,7 +1226,8 @@ var summaryOf = (call, issue) => {
     labels: labelsOf(fields.labels),
     assignee: personOf(fields.assignee),
     container: containerOf(fields.project),
-    updatedAt: textOf(fields.updated)
+    updatedAt: textOf(fields.updated),
+    ...rows.length > 0 ? { fields: rows } : {}
   };
 };
 var progressOf = (children, more) => {
@@ -1240,25 +1253,70 @@ var commentOf = (comment, instance) => {
 };
 var ISSUE_FIELDS = "summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype";
 var LIST_FIELDS = "summary,status,priority,labels,assignee,project,updated";
-var EPIC_FIELD_TTL_MS = 5 * 60 * 1000;
-var epicFieldCache = new Map;
-var COMMENTS_BYTE_BUDGET = 1e6;
-var epicLinkField = async (call) => {
-  const cached = epicFieldCache.get(call.instance);
+var CUSTOM_FIELD_TTL_MS = 5 * 60 * 1000;
+var customFieldsCache = new Map;
+var siteCustomFields = async (call) => {
+  const cached = customFieldsCache.get(call.instance);
   if (cached && cached.expiresAt > Date.now())
-    return cached.id;
-  let id = null;
+    return cached.ids;
+  let ids = { epicLink: null, sprint: null, estimate: null };
   try {
-    id = epicLinkFieldId(await api(call, "GET", "/rest/api/3/field"));
+    const fields = await api(call, "GET", "/rest/api/3/field");
+    ids = {
+      epicLink: epicLinkFieldId(fields),
+      sprint: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-sprint-field"),
+      estimate: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-estimate-field")
+    };
   } catch {
-    id = null;
+    ids = { epicLink: null, sprint: null, estimate: null };
   }
-  epicFieldCache.set(call.instance, {
-    id,
-    expiresAt: Date.now() + (id === null ? 60000 : EPIC_FIELD_TTL_MS)
+  const found = ids.epicLink !== null || ids.sprint !== null || ids.estimate !== null;
+  customFieldsCache.set(call.instance, {
+    ids,
+    expiresAt: Date.now() + (found ? CUSTOM_FIELD_TTL_MS : 60000)
   });
-  return id;
+  return ids;
 };
+var rowFieldsFor = (ids) => [
+  "duedate",
+  "components",
+  "fixVersions",
+  ...ids.sprint ? [ids.sprint] : [],
+  ...ids.estimate ? [ids.estimate] : []
+];
+var namesOf = (values) => {
+  if (!Array.isArray(values))
+    return null;
+  const names = values.flatMap((value) => {
+    if (typeof value === "object" && value !== null)
+      return [textOf(value.name)];
+    if (typeof value === "string")
+      return [textOf(value)];
+    return [null];
+  }).filter((name) => name !== null);
+  return names.length > 0 ? names.join(", ") : null;
+};
+var itemRowsOf = (issue, ids) => {
+  const fields = issue.fields ?? {};
+  const rows = [];
+  const push = (id, label, value) => {
+    const trimmed = value === null ? null : value.trim();
+    if (trimmed === null || trimmed === "")
+      return;
+    rows.push({ id, label, value: truncate(trimmed, 1024) });
+  };
+  if (ids.sprint)
+    push("sprint", "Sprint", namesOf(fields[ids.sprint]));
+  if (ids.estimate) {
+    const estimate = fields[ids.estimate];
+    push("story-points", "Story points", typeof estimate === "number" ? String(estimate) : textOf(estimate));
+  }
+  push("due-date", "Due date", textOf(fields.duedate));
+  push("components", "Components", namesOf(fields.components));
+  push("fix-version", "Fix version", namesOf(fields.fixVersions));
+  return rows;
+};
+var COMMENTS_BYTE_BUDGET = 1e6;
 var loadIssue = async (call, id, extraFields = []) => {
   const fields = [...new Set([...ISSUE_FIELDS.split(","), ...extraFields])].join(",");
   return orNull(api(call, "GET", `/rest/api/3/issue/${seg(id)}`, { query: { fields } }));
@@ -1273,12 +1331,12 @@ var epicLinkOf = (value) => {
   return key && isIssueKey(key) ? key : null;
 };
 var loadItem = async (call, id, withComments) => {
-  const epicFieldId = await epicLinkField(call);
-  const extraFields = epicFieldId ? [epicFieldId] : [];
+  const ids = await siteCustomFields(call);
+  const extraFields = [...rowFieldsFor(ids), ...ids.epicLink ? [ids.epicLink] : []];
   const issue = await loadIssue(call, id, extraFields);
   if (!issue)
     return null;
-  const summary = summaryOf(call, issue);
+  const summary = summaryOf(call, issue, ids);
   if (!summary)
     return null;
   const item = {
@@ -1287,11 +1345,11 @@ var loadItem = async (call, id, withComments) => {
   };
   const fields = issue.fields ?? {};
   let parent = fields.parent ? summaryOf(call, fields.parent) : null;
-  if (!parent && epicFieldId) {
-    const epicKey = epicLinkOf(fields[epicFieldId]);
+  if (!parent && ids.epicLink) {
+    const epicKey = epicLinkOf(fields[ids.epicLink]);
     if (epicKey && epicKey.toUpperCase() !== summary.identifier.toUpperCase()) {
       const epic = await loadIssue(call, epicKey, extraFields);
-      parent = epic ? summaryOf(call, epic) : null;
+      parent = epic ? summaryOf(call, epic, ids) : null;
     }
   }
   if (parent)
@@ -1309,13 +1367,13 @@ var loadItem = async (call, id, withComments) => {
   if (isEpicIssueType(fields.issuetype)) {
     const answer = await api(call, "GET", "/rest/api/3/search/jql", {
       query: {
-        jql: epicChildrenJql(summary.identifier, epicFieldId),
+        jql: epicChildrenJql(summary.identifier, ids.epicLink),
         maxResults: "100",
-        fields: LIST_FIELDS
+        fields: [...LIST_FIELDS.split(","), ...rowFieldsFor(ids)].join(",")
       }
     });
     for (const child of answer.issues ?? []) {
-      const value = summaryOf(call, child);
+      const value = summaryOf(call, child, ids);
       if (!value || seen.has(value.id) || value.id === summary.id)
         continue;
       seen.add(value.id);
@@ -1364,7 +1422,7 @@ var handlers = {
   "auth.probe": async (call) => {
     let response;
     try {
-      response = await outbound.request(call.handle, {
+      response = await outbound().request(call.handle, {
         method: "GET",
         path: "/rest/api/3/serverInfo",
         headers: { accept: "application/json" }
@@ -1440,17 +1498,22 @@ var handlers = {
       }
     };
     jqlFor([]);
+    const ids = await siteCustomFields(call);
     const needsPriorities = input.priority !== "all" && input.priority !== "none";
     const priorityNames = needsPriorities ? await sitePriorities(call) : [];
     const { jql, matchesNothing } = jqlFor(priorityNames);
     if (matchesNothing)
       return { items: [], cursor: null, hasMore: false };
-    const query = { jql, maxResults: "100", fields: LIST_FIELDS };
+    const query = {
+      jql,
+      maxResults: "100",
+      fields: [...LIST_FIELDS.split(","), ...rowFieldsFor(ids)].join(",")
+    };
     if (input.cursor)
       query.nextPageToken = input.cursor;
     const answer = await api(call, "GET", "/rest/api/3/search/jql", { query });
     const items = (answer.issues ?? []).flatMap((issue) => {
-      const value = summaryOf(call, issue);
+      const value = summaryOf(call, issue, ids);
       return value ? [value] : [];
     });
     const next = textOf(answer.nextPageToken);

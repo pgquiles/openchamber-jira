@@ -5,6 +5,7 @@
 import type {
   TrackerProviderComment,
   TrackerProviderContainer,
+  TrackerProviderField,
   TrackerProviderItem,
   TrackerProviderItemSummary,
   TrackerProviderPerson,
@@ -25,7 +26,7 @@ import {
   textOf,
   truncate,
 } from './jira-api.ts';
-import { epicChildrenJql, epicLinkFieldId, isEpicIssueType, isIssueKey, mapPriorityName, mapStatusCategory } from './jira.ts';
+import { epicChildrenJql, epicLinkFieldId, isEpicIssueType, isIssueKey, mapPriorityName, mapStatusCategory, schemaCustomFieldId } from './jira.ts';
 
 const itemUrl = (instance: string, key: string): string => `${instance.replace(/\/+$/, '')}/browse/${seg(key)}`;
 
@@ -69,11 +70,16 @@ const labelsOf = (labels: unknown): TrackerProviderItemSummary['labels'] => {
   }).slice(0, 100);
 };
 
-export const summaryOf = (call: Call, issue: JiraIssue): TrackerProviderItemSummary | null => {
+export const summaryOf = (
+  call: Call,
+  issue: JiraIssue,
+  ids: SiteCustomFields = { epicLink: null, sprint: null, estimate: null },
+): TrackerProviderItemSummary | null => {
   const key = textOf(issue.key) ?? (issue.id === undefined ? null : String(issue.id));
   if (!key) return null;
   const fields = issue.fields ?? {};
   const title = textOf(fields.summary) ?? '(no summary)';
+  const rows = itemRowsOf(issue, ids);
   return {
     id: truncate(key, 1_024),
     identifier: truncate(key, 128),
@@ -85,6 +91,7 @@ export const summaryOf = (call: Call, issue: JiraIssue): TrackerProviderItemSumm
     assignee: personOf(fields.assignee),
     container: containerOf(fields.project),
     updatedAt: textOf(fields.updated),
+    ...(rows.length > 0 ? { fields: rows } : {}),
   };
 };
 
@@ -113,33 +120,88 @@ const commentOf = (comment: JiraComment, instance: string): TrackerProviderComme
 export const ISSUE_FIELDS = 'summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype';
 export const LIST_FIELDS = 'summary,status,priority,labels,assignee,project,updated';
 
-const EPIC_FIELD_TTL_MS = 5 * 60 * 1000;
-const epicFieldCache = new Map<string, { id: string | null; expiresAt: number }>();
+/** The custom fields the tracker reads by schema id, discovered once per
+ * site. Schema ids are stable where display names are localized. */
+export type SiteCustomFields = { epicLink: string | null; sprint: string | null; estimate: string | null };
+
+const CUSTOM_FIELD_TTL_MS = 5 * 60 * 1000;
+const customFieldsCache = new Map<string, { ids: SiteCustomFields; expiresAt: number }>();
+
+/**
+ * The Epic Link, Sprint and Story point estimate field ids for a site,
+ * discovered once. A site without a field answers null quickly instead of
+ * failing every read that wants its rows (#6).
+ */
+export const siteCustomFields = async (call: Call): Promise<SiteCustomFields> => {
+  const cached = customFieldsCache.get(call.instance);
+  if (cached && cached.expiresAt > Date.now()) return cached.ids;
+  let ids: SiteCustomFields = { epicLink: null, sprint: null, estimate: null };
+  try {
+    const fields = await api<unknown>(call, 'GET', '/rest/api/3/field');
+    ids = {
+      epicLink: epicLinkFieldId(fields),
+      sprint: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-sprint-field'),
+      estimate: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-estimate-field'),
+    };
+  } catch {
+    ids = { epicLink: null, sprint: null, estimate: null };
+  }
+  const found = ids.epicLink !== null || ids.sprint !== null || ids.estimate !== null;
+  customFieldsCache.set(call.instance, {
+    ids,
+    // A missing field is cheap to recheck; a found one is stable.
+    expiresAt: Date.now() + (found ? CUSTOM_FIELD_TTL_MS : 60_000),
+  });
+  return ids;
+};
+
+/** The issue fields a read must request for the item rows to be there. */
+export const rowFieldsFor = (ids: SiteCustomFields): readonly string[] => [
+  'duedate',
+  'components',
+  'fixVersions',
+  ...(ids.sprint ? [ids.sprint] : []),
+  ...(ids.estimate ? [ids.estimate] : []),
+];
+
+const namesOf = (values: unknown): string | null => {
+  if (!Array.isArray(values)) return null;
+  const names = values.flatMap((value) => {
+    if (typeof value === 'object' && value !== null) return [textOf((value as { name?: unknown }).name)];
+    if (typeof value === 'string') return [textOf(value)];
+    return [null];
+  }).filter((name): name is string => name !== null);
+  return names.length > 0 ? names.join(', ') : null;
+};
+
+/**
+ * The rows the neutral shape has no slot for (#6): sprint, story points, due
+ * date, components, fix version. A field the issue does not have is left out,
+ * never sent empty, and ids stay stable so `items.list` and `items.get` show
+ * the same rows for one revision.
+ */
+export const itemRowsOf = (issue: JiraIssue, ids: SiteCustomFields): TrackerProviderField[] => {
+  const fields = issue.fields ?? {};
+  const rows: TrackerProviderField[] = [];
+  const push = (id: string, label: string, value: string | null): void => {
+    const trimmed = value === null ? null : value.trim();
+    if (trimmed === null || trimmed === '') return;
+    rows.push({ id, label, value: truncate(trimmed, 1_024) });
+  };
+  if (ids.sprint) push('sprint', 'Sprint', namesOf(fields[ids.sprint]));
+  if (ids.estimate) {
+    const estimate = fields[ids.estimate];
+    push('story-points', 'Story points', typeof estimate === 'number' ? String(estimate) : textOf(estimate));
+  }
+  push('due-date', 'Due date', textOf(fields.duedate));
+  push('components', 'Components', namesOf(fields.components));
+  push('fix-version', 'Fix version', namesOf(fields.fixVersions));
+  return rows;
+};
 
 // The host refuses a tracker answer over 2 MB; leave room for the description
 // and the item around the comments.
 const COMMENTS_BYTE_BUDGET = 1_000_000;
-
-/**
- * The Epic Link custom field id for a site, discovered once. A site without
- * the field answers null quickly instead of failing every detail read.
- */
-const epicLinkField = async (call: Call): Promise<string | null> => {
-  const cached = epicFieldCache.get(call.instance);
-  if (cached && cached.expiresAt > Date.now()) return cached.id;
-  let id: string | null = null;
-  try {
-    id = epicLinkFieldId(await api<unknown>(call, 'GET', '/rest/api/3/field'));
-  } catch {
-    id = null;
-  }
-  epicFieldCache.set(call.instance, {
-    id,
-    // A missing field is cheap to recheck; a found one is stable.
-    expiresAt: Date.now() + (id === null ? 60_000 : EPIC_FIELD_TTL_MS),
-  });
-  return id;
-};
 
 export const loadIssue = async (call: Call, id: string, extraFields: readonly string[] = []): Promise<JiraIssue | null> => {
   const fields = [...new Set([...ISSUE_FIELDS.split(','), ...extraFields])].join(',');
@@ -156,11 +218,11 @@ const epicLinkOf = (value: unknown): string | null => {
 };
 
 export const loadItem = async (call: Call, id: string, withComments: boolean): Promise<TrackerProviderItem | null> => {
-  const epicFieldId = await epicLinkField(call);
-  const extraFields = epicFieldId ? [epicFieldId] : [];
+  const ids = await siteCustomFields(call);
+  const extraFields = [...rowFieldsFor(ids), ...(ids.epicLink ? [ids.epicLink] : [])];
   const issue = await loadIssue(call, id, extraFields);
   if (!issue) return null;
-  const summary = summaryOf(call, issue);
+  const summary = summaryOf(call, issue, ids);
   if (!summary) return null;
 
   const item: TrackerProviderItem = {
@@ -170,11 +232,11 @@ export const loadItem = async (call: Call, id: string, withComments: boolean): P
 
   const fields = issue.fields ?? {};
   let parent = fields.parent ? summaryOf(call, fields.parent) : null;
-  if (!parent && epicFieldId) {
-    const epicKey = epicLinkOf(fields[epicFieldId]);
+  if (!parent && ids.epicLink) {
+    const epicKey = epicLinkOf(fields[ids.epicLink]);
     if (epicKey && epicKey.toUpperCase() !== summary.identifier.toUpperCase()) {
       const epic = await loadIssue(call, epicKey, extraFields);
-      parent = epic ? summaryOf(call, epic) : null;
+      parent = epic ? summaryOf(call, epic, ids) : null;
     }
   }
   if (parent) item.parent = parent;
@@ -194,13 +256,13 @@ export const loadItem = async (call: Call, id: string, withComments: boolean): P
   if (isEpicIssueType(fields.issuetype)) {
     const answer = await api<JiraSearch>(call, 'GET', '/rest/api/3/search/jql', {
       query: {
-        jql: epicChildrenJql(summary.identifier, epicFieldId),
+        jql: epicChildrenJql(summary.identifier, ids.epicLink),
         maxResults: '100',
-        fields: LIST_FIELDS,
+        fields: [...LIST_FIELDS.split(','), ...rowFieldsFor(ids)].join(','),
       },
     });
     for (const child of answer.issues ?? []) {
-      const value = summaryOf(call, child);
+      const value = summaryOf(call, child, ids);
       if (!value || seen.has(value.id) || value.id === summary.id) continue;
       seen.add(value.id);
       children.push(value);

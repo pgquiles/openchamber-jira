@@ -25,7 +25,7 @@ import {
 
 import { markdownToAdf } from './adf.ts';
 import { fieldNamesFor, searchedFieldNamesFor, sitePriorities } from './jira-catalog.ts';
-import { ISSUE_FIELDS, LIST_FIELDS, loadItem, summaryOf } from './jira-items.ts';
+import { ISSUE_FIELDS, LIST_FIELDS, loadItem, rowFieldsFor, siteCustomFields, summaryOf } from './jira-items.ts';
 import {
   Call,
   CallError,
@@ -70,7 +70,7 @@ const handlers: Handlers = {
   'auth.probe': async (call) => {
     let response: SourceControlOutboundResponse;
     try {
-      response = await outbound.request(call.handle, {
+      response = await outbound().request(call.handle, {
         method: 'GET',
         path: '/rest/api/3/serverInfo',
         headers: { accept: 'application/json' },
@@ -164,19 +164,26 @@ const handlers: Handlers = {
       }
     };
 
-    // Validate the filters before a priority lookup; an invalid state or
-    // project key should cost no request.
+    // Validate the filters before any lookup; an invalid state or project key
+    // should cost no request.
     jqlFor([]);
+    // One /field read per site feeds the item rows; it is cached, so a board
+    // read usually costs no extra request.
+    const ids = await siteCustomFields(call);
     const needsPriorities = input.priority !== 'all' && input.priority !== 'none';
     const priorityNames = needsPriorities ? await sitePriorities(call) : [];
     const { jql, matchesNothing } = jqlFor(priorityNames);
     if (matchesNothing) return { items: [], cursor: null, hasMore: false };
 
-    const query: Record<string, string> = { jql, maxResults: '100', fields: LIST_FIELDS };
+    const query: Record<string, string> = {
+      jql,
+      maxResults: '100',
+      fields: [...LIST_FIELDS.split(','), ...rowFieldsFor(ids)].join(','),
+    };
     if (input.cursor) query.nextPageToken = input.cursor;
     const answer = await api<JiraSearch>(call, 'GET', '/rest/api/3/search/jql', { query });
     const items = (answer.issues ?? []).flatMap((issue) => {
-      const value = summaryOf(call, issue);
+      const value = summaryOf(call, issue, ids);
       return value ? [value] : [];
     });
     const next = textOf(answer.nextPageToken);

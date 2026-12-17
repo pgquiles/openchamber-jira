@@ -129,6 +129,17 @@ export const epicLinkFieldId = (fields: unknown): string | null => {
   return byName ? byName.id as string : null;
 };
 
+/** Find a custom field by its schema id, which is stable where display names
+ * are localized (#6: Sprint and Story point estimate). Name is never used:
+ * a schema the site does not report means the row is simply absent. */
+export const schemaCustomFieldId = (fields: unknown, schemaCustom: string): string | null => {
+  if (!Array.isArray(fields)) return null;
+  const found = (fields as JiraField[]).find((field) => (
+    typeof field?.id === 'string' && field.schema?.custom === schemaCustom
+  ));
+  return found ? found.id as string : null;
+};
+
 const CUSTOM_FIELD = /^customfield_\d+$/;
 
 /** Jira's custom fields are the ones an error value does not name; system

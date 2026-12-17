@@ -131,15 +131,12 @@ the change fails with Jira's own 400 error, which names the missing fields
 (a custom field by display name and id, so it stays searchable); finish that
 step in Jira from the issue's header link.
 
-**Comments are read-only in this release.** This extension shows an issue's
-comments but does not declare the item reply box. The tracker contract's
-`comments.create` is wired only to the optional **Session comments** setting,
-which posts a session summary when a session starts, finishes, or fails.
-OpenChamber 2.10.0 draws a reply box for an extension that declares
-`capabilities.comments`
-([openchamber#7641](https://github.com/openchamber/openchamber/issues/7641)),
-and the extension already implements the write; turning it on is planned for
-the next feature release and is not part of 0.3.4.
+**Comments can be written from the issue detail.** OpenChamber draws a reply
+box because the extension declares `capabilities.comments`; the comment is
+converted from Markdown to ADF and posted to Jira. The same `comments.create`
+handler also posts the optional **Session comments** summary when a session
+starts, finishes, or fails. You need the **Add comments** permission in the
+issue's project; without it the reply fails with Jira's own message.
 
 **No rail panel (proposed in #16).** The right rail is OpenChamber's strip of
 panel icons beside the chat (Git, Files, Terminal, and any extension with a
@@ -195,7 +192,7 @@ manifest change for Jira.
 | 404 on an issue or project | The issue or project moved or was deleted, or this account cannot see it. Check the key in Jira and the account's project access. A project that disappeared from the board's picker no longer grants access to the account. |
 | Empty picker | The default view is **open issues you can see**; check the state filter, project access, and that the Jira account is the one you expect. Choose **Assigned to me** to narrow it to your queue. |
 | Connected, but no issues show | Open the **issues board** (`Ctrl/Cmd+K` then `B`) and choose the **Jira** tab, or use **+ → Link Jira Issue** in the composer. Settings shows only the connection and mapping. Typing `@` opens file mentions, not Jira. |
-| No comment box in the issue detail | Expected in 0.3.4: comments are shown read-only. OpenChamber 2.10.0 can draw a reply box for an extension that declares `capabilities.comments`; this release does not declare it, and the reply box is planned next. |
+| No reply box in the issue detail | The reply box needs OpenChamber 2.10.0 or newer (the extension floor) and the **Add comments** permission; a failed reply shows Jira's own message. |
 | Can't change status in the composer picker's preview | Expected: that preview only selects and links. Open the issue from the **issues board**; its detail has the state menu. |
 | 429 | Jira rate-limited the site. The extension waits for `Retry-After` on reads (up to 3 attempts, 10 s total) and shows Jira's message with the reset time when it gives up. Writes are not retried. |
 | “Only Jira Cloud is supported” | The URL points at Jira Server or Data Center. |
@@ -223,9 +220,16 @@ manifest change for Jira.
 - **Labels** and **projects as containers**, keyed by project key so the
   container id works directly in JQL.
 - **Details**: Markdown description converted from Atlassian Document Format,
-  up to 100 comments (shown read-only, see above), parent and children, and a
-  done/total count. Media and attachments become links, panels and expandos
-  keep their tone or title, and status lozenges render as bold text.
+  up to 100 comments, parent and children, and a done/total count. Media and
+  attachments become links, panels and expandos keep their tone or title, and
+  status lozenges render as bold text.
+- **Item rows**: sprint, story points, due date, components, and fix version
+  show on the issue, in the board list and the detail alike. Sprint and story
+  points are discovered by their custom-field schema, so localized field names
+  still work; a field the site or the issue does not have is left out, never
+  shown empty.
+- **Item comments**: the reply box in the issue detail posts the comment to
+  Jira as ADF, converted from Markdown.
 - **Children**: native sub-tasks and parent, plus team-managed epic children and
   company-managed **Epic Link** children. The Epic Link field is discovered by
   its custom-field schema, so localized field names still work. A child list
@@ -247,11 +251,6 @@ manifest change for Jira.
 - Jira **Cloud** only.
 - Comments are read in one page of up to 100 per issue. If the newest comments
   still exceed OpenChamber's response size, the oldest ones are left out.
-- The issue detail shows comments read-only in 0.3.4. OpenChamber 2.10.0 draws
-  an item reply box for extensions that declare `capabilities.comments`
-  ([openchamber#7641](https://github.com/openchamber/openchamber/issues/7641));
-  this release does not declare it, though the `comments.create` handler the
-  reply box uses already exists for session comments.
 - The picker reads up to 100 issues per page; more pages are available through
   Jira's next page token.
 - Transition screens that demand extra fields (resolution, comment, custom
@@ -301,15 +300,11 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **More Jira fields** — sprint, story points, due date, components, and fix
-   version as item rows
-   ([#6](https://github.com/pgquiles/openchamber-jira/issues/6)). OpenChamber
-   2.9.0 draws up to 20 `{id, label, value}` rows on an item.
-4. **Boards and sprints as scopes** — read Jira's Agile API and offer boards and
+3. **Boards and sprints as scopes** — read Jira's Agile API and offer boards and
    active sprints as containers, with projects still working on a site without
    Jira Software ([#7](https://github.com/pgquiles/openchamber-jira/issues/7)).
    OpenChamber 2.9.0 nests container `kind` and `parent`.
-5. **Jira rail panel** — assigned issues, filters, and one selected issue in
+4. **Jira rail panel** — assigned issues, filters, and one selected issue in
    the right rail, with the board a click away
    ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
    2.10.0 gives a guest frame `host.tracker` reads, but the manifest has no slot
