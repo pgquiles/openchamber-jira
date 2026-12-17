@@ -22,7 +22,7 @@ import {
 } from '@openchamber/sdk';
 
 import { markdownToAdf } from './adf.ts';
-import { fieldNamesFor, missingFieldNamesFor, sitePriorities } from './jira-catalog.ts';
+import { fieldNamesFor, searchedFieldNamesFor, sitePriorities } from './jira-catalog.ts';
 import { ISSUE_FIELDS, LIST_FIELDS, loadItem, summaryOf } from './jira-items.ts';
 import {
   Call,
@@ -347,10 +347,13 @@ const answer = async <M extends TrackerProviderMethod>(
   } catch (error) {
     let failure = error instanceof Error ? error : new Error(String(error));
     if (failure instanceof CallError && failure.fields.length > 0) {
-      const names = await fieldNamesFor(call);
-      if (names) {
-        const missing = await missingFieldNamesFor(call, failure.fields, names);
-        for (const [id, name] of missing) names.set(id, name);
+      // A renamed field must not keep its old name (#34): the exact-id search
+      // runs for every custom field the failure named and its answer wins
+      // over the catalog; the raw id survives when neither knows the field.
+      const searched = await searchedFieldNamesFor(call, failure.fields);
+      const catalog = await fieldNamesFor(call);
+      const names = new Map([...(catalog ?? []), ...searched]);
+      if (names.size > 0) {
         failure = new CallError(explainFieldErrors(failure.message, failure.fields, names), failure.status, {
           code: failure.code,
         });

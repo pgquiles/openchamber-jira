@@ -484,7 +484,9 @@ describe('items.updateState', () => {
     expect(refused).toMatchObject({ ok: false, error: { status: 400, code: 'JIRA_REJECTED' } });
     expect(refused.ok === false && refused.error.message)
       .toBe('Jira answered 400: Gate check (customfield_10046): Gate check is required.');
-    expect(fieldSearches(jira)).toHaveLength(0);
+    // #34: the exact-id search runs even when the catalog knows the field, so
+    // a rename is picked up; here it misses and the catalog name stands.
+    expect(fieldSearches(jira).map((request) => request.query.query)).toEqual(['customfield_10046']);
   });
 
   test('names a required field that the field catalog omits', async () => {
@@ -561,7 +563,7 @@ describe('items.updateState', () => {
     }
   });
 
-  test('looks up at most ten missing fields', async () => {
+  test('looks up at most ten fields a failure names', async () => {
     const site = await startFakeJira();
     try {
       const ids = Array.from({ length: 12 }, (_, index) => `customfield_${90_001 + index}`);
@@ -588,7 +590,8 @@ describe('items.updateState', () => {
       expect(refused.ok === false && refused.error.message)
         .toBe('Jira answered 400: customfield_10046: Gate check is required.');
       expect(away.requests.filter((request) => request.path === '/rest/api/3/field')).toHaveLength(1);
-      expect(fieldSearches(away)).toHaveLength(0);
+      // The search still ran and missed, so the raw id survived both sources.
+      expect(fieldSearches(away).map((request) => request.query.query)).toEqual(['customfield_10046']);
     } finally {
       await away.close();
     }
