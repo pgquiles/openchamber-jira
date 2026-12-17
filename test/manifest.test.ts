@@ -19,7 +19,7 @@ describe('the tracker manifest', () => {
       priority: true,
       projectMapping: true,
       sessionComments: true,
-      filters: { people: true, priority: true },
+      filters: { people: true, priority: true, saved: true },
     });
   });
 

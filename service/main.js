@@ -949,6 +949,11 @@ var peopleCondition = (people) => {
 };
 var buildJql = (input, priorityNames) => {
   const conditions = [];
+  if (input.savedFilter !== undefined && input.savedFilter !== null) {
+    if (!/^\d+$/.test(input.savedFilter))
+      throw new Error("A saved filter id is a number.");
+    conditions.push(`filter = "${input.savedFilter}"`);
+  }
   if (input.containerId !== null) {
     if (!PROJECT_KEY.test(input.containerId))
       throw new Error(`"${input.containerId}" is not a Jira project key`);
@@ -1417,7 +1422,8 @@ var handlers = {
       people: input.people,
       priority: input.priority,
       containerId: input.containerId,
-      ...input.query === undefined ? {} : { query: input.query }
+      ...input.query === undefined ? {} : { query: input.query },
+      ...input.savedFilter === undefined || input.savedFilter === null ? {} : { savedFilter: input.savedFilter }
     };
     const jqlFor = (names) => {
       try {
@@ -1552,7 +1558,15 @@ var handlers = {
     }
     return { containers };
   },
-  "filters.list": async () => ({ filters: [] }),
+  "filters.list": async (call) => {
+    const answer = await api(call, "GET", "/rest/api/3/filter/my");
+    const filters = (Array.isArray(answer) ? answer : []).flatMap((filter) => {
+      const id = filter === null || filter === undefined || filter.id === undefined || filter.id === null ? null : String(filter.id).trim();
+      const name = textOf(filter?.name);
+      return id && name ? [{ id: truncate(id, 1024), name: truncate(name, 256) }] : [];
+    }).slice(0, 100);
+    return { filters };
+  },
   "comments.create": async (call, input) => {
     let body;
     try {

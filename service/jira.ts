@@ -6,6 +6,8 @@ export type JiraListFilters = {
   priority: 'all' | TrackerProviderPriority;
   containerId: string | null;
   query?: string;
+  /** A saved filter id from this account's `filters.list` answer. */
+  savedFilter?: string | null;
 };
 
 export type JqlResult = {
@@ -290,6 +292,13 @@ const peopleCondition = (people: JiraListFilters['people']): string | null => {
 /** Build the JQL for a picker read. An empty jql means no issue can match. */
 export const buildJql = (input: JiraListFilters, priorityNames: readonly string[]): JqlResult => {
   const conditions: string[] = [];
+
+  if (input.savedFilter !== undefined && input.savedFilter !== null) {
+    // The id comes from this account's own `filters.list` answer, but JQL is
+    // built here: only a bare number is ever interpolated.
+    if (!/^\d+$/.test(input.savedFilter)) throw new Error('A saved filter id is a number.');
+    conditions.push(`filter = "${input.savedFilter}"`);
+  }
 
   if (input.containerId !== null) {
     if (!PROJECT_KEY.test(input.containerId)) throw new Error(`"${input.containerId}" is not a Jira project key`);

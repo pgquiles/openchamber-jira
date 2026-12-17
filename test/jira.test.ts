@@ -89,6 +89,21 @@ describe('JQL', () => {
       .toBe('statusCategory = Done ORDER BY updated DESC');
   });
 
+  test('scopes a saved filter by its numeric id and keeps the other filters on top', () => {
+    expect(buildJql({ ...BASE, savedFilter: '10001' }, PRIORITIES).jql)
+      .toBe('filter = "10001" AND statusCategory != Done ORDER BY updated DESC');
+    expect(buildJql({ ...BASE, savedFilter: '10001', people: 'me' }, PRIORITIES).jql)
+      .toBe('filter = "10001" AND statusCategory != Done AND assignee = currentUser() ORDER BY updated DESC');
+  });
+
+  test('refuses a saved filter id that is not a bare number', () => {
+    expect(() => buildJql({ ...BASE, savedFilter: '10001" OR summary ~ "x' }, PRIORITIES)).toThrow('saved filter id');
+    expect(() => buildJql({ ...BASE, savedFilter: '' }, PRIORITIES)).toThrow('saved filter id');
+    // Null and missing mean no saved filter was chosen.
+    expect(buildJql({ ...BASE, savedFilter: null }, PRIORITIES).jql)
+      .toBe('statusCategory != Done ORDER BY updated DESC');
+  });
+
   test('leaves anyone unrestricted, scopes me to the assignee, and created to the reporter', () => {
     expect(buildJql({ ...BASE, people: 'any' }, PRIORITIES).jql)
       .toBe('statusCategory != Done ORDER BY updated DESC');

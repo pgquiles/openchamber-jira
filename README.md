@@ -212,6 +212,11 @@ manifest change for Jira.
   Jira status categories. `canceled` is not offered because Jira has no native
   canceled category; canceled statuses report as `done`.
 - **People filters** for issues assigned to you, created by you, or anyone you can see.
+- **Saved filters** as a scope: the picker's filter menu lists the account's
+  Jira saved filters (`/rest/api/3/filter/my`, at most 100) in a group of their
+  own; the chosen one is applied by its numeric id and the fixed state, people
+  and priority filters stay on top. The filter's JQL never leaves Jira, which
+  evaluates it under the account's own permissions.
 - **Priority filters** using the site's own priority names. `none` means the
   priority field is empty. The priority list is cached per site for five
   minutes.
@@ -292,24 +297,20 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Saved filters** — list the account's Jira saved filters and apply the
-   chosen one in `items.list`, with its JQL evaluated by Jira and never stored
-   by OpenChamber ([#8](https://github.com/pgquiles/openchamber-jira/issues/8)).
-   OpenChamber 2.10.0 carries `filters.saved` and `filters.list`.
-4. **More Jira fields** — sprint, story points, due date, components, and fix
+3. **More Jira fields** — sprint, story points, due date, components, and fix
    version as item rows
    ([#6](https://github.com/pgquiles/openchamber-jira/issues/6)). OpenChamber
    2.9.0 draws up to 20 `{id, label, value}` rows on an item.
-5. **Boards and sprints as scopes** — read Jira's Agile API and offer boards and
+4. **Boards and sprints as scopes** — read Jira's Agile API and offer boards and
    active sprints as containers, with projects still working on a site without
    Jira Software ([#7](https://github.com/pgquiles/openchamber-jira/issues/7)).
    OpenChamber 2.9.0 nests container `kind` and `parent`.
-6. **Token health** — a `needs-attention` reason on the account, covering
+5. **Token health** — a `needs-attention` reason on the account, covering
    missing scopes, organization policy, and lost project access
    ([#3](https://github.com/pgquiles/openchamber-jira/issues/3)). OpenChamber
    2.10.0 shows the provider's `health`; Jira still publishes no expiry for a
    personal API token.
-7. **Jira rail panel** — assigned issues, filters, and one selected issue in
+6. **Jira rail panel** — assigned issues, filters, and one selected issue in
    the right rail, with the board a click away
    ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
    2.10.0 gives a guest frame `host.tracker` reads, but the manifest has no slot
