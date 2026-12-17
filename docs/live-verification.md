@@ -17,11 +17,10 @@ real project names, issue keys, titles, people, or account data.
       comments**, and **Transition issues** in the test project.
 - [ ] An API token for that account, kept out of the repository and out of
       screenshots.
-- [ ] A separate OpenChamber profile or data directory. OpenChamber 2.8.0–2.9.1
-      stores one Jira site per tracker, so using the normal profile would
-      require replacing the existing connection. From the release after 2.9.1
-      the site lives on each account, so the two-site run below can share one
-      profile and keep both connections.
+- [ ] A separate OpenChamber profile or data directory, so the normal profile
+      keeps its own Jira account. OpenChamber 2.10.0 keeps the site with each
+      account, so the two-site run below can share one profile and keep both
+      connections.
 - [ ] Extension installed from the folder or the release ZIP. Record the
       version and the commit or ZIP checksum.
 
@@ -32,8 +31,8 @@ Record the environment once:
 | Jira deployment | Jira Cloud, free plan |
 | Site | `https://<test-site>.atlassian.net` |
 | Test project | |
-| OpenChamber version | 2.8.0 |
-| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup) |
+| OpenChamber version | 2.8.0 (0.3.0–0.3.3); 2.10.2 (next run) |
+| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run) |
 | Date | |
 
 ## Checklist
@@ -56,11 +55,11 @@ Record the environment once:
 | 14 | Recovery | Connect a fresh token; the account recovers without reinstalling the extension. | | |
 | 15 | Read-only comments | The issue detail shows comments but no composer; the only user-facing writes are state changes and session comments. | | |
 
-## Two-site run (OpenChamber after 2.9.1)
+## Two-site run (OpenChamber 2.10.0 or newer)
 
-Checks 1–15 use one site. Repeat them on a second disposable site, then, on the
-OpenChamber release after 2.9.1 only, add these checks. Skip the section on
-2.8.0–2.9.1, where the tracker keeps one site per extension.
+Checks 1–15 use one site. Repeat them on a second disposable site, then add
+these checks. They need the per-account site that 2.10.0 introduced, which is
+also the extension's minimum host version from 0.3.4.
 
 | # | Check | Expected | Result | Notes / evidence |
 | --- | --- | --- | --- | --- |
@@ -104,6 +103,11 @@ install). The test data was one team-managed software project and one
 company-managed project for the screen-gated transition. Full evidence is on
 [#12](https://github.com/pgquiles/openchamber-jira/issues/12); the four
 captures live in `site/assets/screenshots/`.
+
+**Next run:** 0.3.4 on OpenChamber 2.10.2, covering checks 1–15 and the
+two-site checks S1–S5. Tracked as
+[#9](https://github.com/pgquiles/openchamber-jira/issues/9); record the result
+here when it completes.
 
 The 0.3.0 run recorded checks 1–15. After
 [#26](https://github.com/pgquiles/openchamber-jira/issues/26), the 0.3.1 build

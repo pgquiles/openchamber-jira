@@ -23,8 +23,11 @@ describe('the tracker manifest', () => {
     });
   });
 
-  test('requires the first OpenChamber release that reads extension trackers', () => {
-    expect(manifest.openchamber.engines.openchamber).toBe('>=2.8.0');
+  // 2.10.0 is the first release that keys an extension account by site. Below
+  // it the host verifies a second site's credential against the connected site,
+  // which can connect an account to the wrong site instead of refusing it.
+  test('requires the first OpenChamber release that keeps a site per account', () => {
+    expect(manifest.openchamber.engines.openchamber).toBe('>=2.10.0');
   });
 
   test('keeps the package and lock versions together', () => {
