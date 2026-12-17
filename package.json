@@ -46,7 +46,8 @@
           "priority": true,
           "filters": {
             "people": true,
-            "priority": true
+            "priority": true,
+            "saved": true
           },
           "projectMapping": true,
           "sessionComments": true

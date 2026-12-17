@@ -142,6 +142,7 @@ const handlers: Handlers = {
       priority: input.priority,
       containerId: input.containerId,
       ...(input.query === undefined ? {} : { query: input.query }),
+      ...(input.savedFilter === undefined || input.savedFilter === null ? {} : { savedFilter: input.savedFilter }),
     };
     const jqlFor = (names: readonly string[]) => {
       try {
@@ -296,9 +297,21 @@ const handlers: Handlers = {
     return { containers };
   },
 
-  // Called only when the manifest declares `capabilities.filters.saved`;
-  // saved filters arrive with #8. Until then this answers no filters.
-  'filters.list': async (): Promise<TrackerProviderDataByMethod['filters.list']> => ({ filters: [] }),
+  // Called only when the manifest declares `capabilities.filters.saved`.
+  // The filters belong to the account this call's handle reaches; their JQL
+  // never leaves Jira, which evaluates it under that account's permissions.
+  // The tracker contract caps a saved-filter answer at 100 entries.
+  'filters.list': async (call): Promise<TrackerProviderDataByMethod['filters.list']> => {
+    const answer = await api<Array<{ id?: unknown; name?: unknown }>>(call, 'GET', '/rest/api/3/filter/my');
+    const filters = (Array.isArray(answer) ? answer : []).flatMap((filter) => {
+      const id = filter === null || filter === undefined || filter.id === undefined || filter.id === null
+        ? null
+        : String(filter.id).trim();
+      const name = textOf(filter?.name);
+      return id && name ? [{ id: truncate(id, 1_024), name: truncate(name, 256) }] : [];
+    }).slice(0, 100);
+    return { filters };
+  },
 
   'comments.create': async (call, input) => {
     let body: ReturnType<typeof markdownToAdf>;

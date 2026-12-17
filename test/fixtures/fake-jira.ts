@@ -68,6 +68,8 @@ export type FakeJira = {
   failNextFieldSearch: (status: number, message: string) => void;
   /** Fields that `/field` omits but `/field/search` can find. */
   setSearchOnlyFields: (fields: Array<{ id: string; name: string }> | null) => void;
+  /** The account's saved filters, as `/filter/my` lists them. */
+  setFilters: (filters: Array<{ id: string; name: string; keys: string[] }> | null) => void;
   /** Replace the project list, as a site or account with less access would. */
   setProjects: (projects: Array<{ id: string; key: string; name: string }> | null) => void;
   setPageSize: (size: number) => void;
@@ -302,8 +304,19 @@ const categoryMatches = (issue: FakeJiraIssue, condition: string): boolean => {
   throw new Error(`fake Jira cannot evaluate "${condition}"`);
 };
 
-const matchesCondition = (issue: FakeJiraIssue, condition: string, accountId: string): boolean => {
+const matchesCondition = (
+  issue: FakeJiraIssue,
+  condition: string,
+  accountId: string,
+  filters: ReadonlyArray<{ id: string; name: string; keys: string[] }>,
+): boolean => {
   if (condition.startsWith('statusCategory ')) return categoryMatches(issue, condition);
+
+  const savedFilter = condition.match(/^filter = "(\d+)"$/);
+  if (savedFilter) {
+    const found = filters.find((filter) => filter.id === savedFilter[1]);
+    return found !== undefined && found.keys.some((key) => key.toLowerCase() === issue.key.toLowerCase());
+  }
 
   const project = condition.match(/^project = "((?:[^"\\]|\\.)*)"$/);
   if (project) return issue.projectKey.toLowerCase() === unescapeJql(project[1] ?? '').toLowerCase();
@@ -349,10 +362,15 @@ const matchesCondition = (issue: FakeJiraIssue, condition: string, accountId: st
   throw new Error(`fake Jira cannot evaluate "${condition}"`);
 };
 
-const matchesJql = (issue: FakeJiraIssue, jql: string, accountId: string): boolean => {
+const matchesJql = (
+  issue: FakeJiraIssue,
+  jql: string,
+  accountId: string,
+  filters: ReadonlyArray<{ id: string; name: string; keys: string[] }>,
+): boolean => {
   const orderAt = jql.indexOf('ORDER BY ');
   const body = orderAt >= 0 ? jql.slice(0, orderAt) : jql;
-  return splitJql(body).every((condition) => matchesCondition(issue, condition, accountId));
+  return splitJql(body).every((condition) => matchesCondition(issue, condition, accountId, filters));
 };
 
 export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com', deploymentType = 'Cloud', requireAuth = false } = {}): Promise<FakeJira> => new Promise((resolve, reject) => {
@@ -363,6 +381,9 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
   let fieldFailure: { status: number; message: string } | null = null;
   let fieldSearchFailure: { status: number; message: string } | null = null;
   let searchOnlyFields = [{ id: 'customfield_10047', name: 'Change reason' }];
+  let filters: Array<{ id: string; name: string; keys: string[] }> = [
+    { id: '10001', name: 'My open work', keys: ['PROJ-1'] },
+  ];
   let projects = PROJECTS;
   let pageSize = 100;
   let nextComment = 0;
@@ -458,7 +479,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
     const requested = Number(url.searchParams.get('maxResults') ?? '50');
     const limit = Math.max(1, Math.min(Number.isFinite(requested) ? requested : 50, pageSize));
     const matches = [...issues.values()]
-      .filter((issue) => matchesJql(issue, jql, accountId))
+      .filter((issue) => matchesJql(issue, jql, accountId, filters))
       .sort((left, right) => right.updated.localeCompare(left.updated) || left.key.localeCompare(right.key));
     const page = matches.slice(offset, offset + limit);
     const next = offset + limit < matches.length ? String(offset + limit) : null;
@@ -518,6 +539,15 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
 
       if (url.pathname === '/rest/api/3/priority' && req.method === 'GET') {
         send(200, PRIORITIES as unknown as Json);
+        return;
+      }
+
+      if (url.pathname === '/rest/api/3/filter/my' && req.method === 'GET') {
+        send(200, filters.map((filter) => ({
+          id: filter.id,
+          name: filter.name,
+          jql: 'project is not EMPTY ORDER BY updated DESC',
+        })) as Json);
         return;
       }
 
@@ -717,6 +747,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
       failNextField: (status, message) => { fieldFailure = { status, message }; },
       failNextFieldSearch: (status, message) => { fieldSearchFailure = { status, message }; },
       setSearchOnlyFields: (next) => { searchOnlyFields = next ?? []; },
+      setFilters: (next) => { filters = next ?? []; },
       setProjects: (next) => { projects = next ?? PROJECTS; },
       setPageSize: (size) => { pageSize = Math.max(1, size); },
       close: () => new Promise((done) => { server.close(() => done()); }),
