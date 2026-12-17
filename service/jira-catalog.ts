@@ -1,6 +1,6 @@
 // A site's catalogs: its priority names for the priority filter, and its field
 // display names for the errors a screen-gated transition returns. Both are
-// cached per site for a few minutes.
+// cached per site.
 
 import { type Call, api } from './jira-api.ts';
 import { isCustomFieldId, jiraFieldNames, jiraFieldSearchName } from './jira.ts';
@@ -20,17 +20,12 @@ export const sitePriorities = async (call: Call): Promise<string[]> => {
 };
 
 const FIELD_NAME_TTL_MS = 5 * 60 * 1000;
-/** A failed read, or a lookup that found nothing, is retried sooner. */
+/** A failed catalog read is retried sooner than a successful one. */
 const FIELD_NAME_RETRY_MS = 60 * 1000;
-const FIELD_SEARCH_MAX = 10;
 const fieldNameCache = new Map<string, { names: Map<string, string> | null; expiresAt: number }>();
-/** Names found only by an exact-id search, for ids the site's `/field` answer
- * did not have yet (a field newly associated with the field scheme, or a list
- * read before Jira began returning it). */
-const fieldSearchCache = new Map<string, { name: string | null; expiresAt: number }>();
 
 /**
- * A site's field display names, read once and kept for a few minutes. A failed
+ * A site's field display names from `/field`, kept for a few minutes. A failed
  * read is not fatal: the caller keeps the raw id. The read is forced through
  * the same outbound handle the failing call already holds.
  */
@@ -52,40 +47,43 @@ export const fieldNamesFor = async (call: Call): Promise<Map<string, string> | n
   return names;
 };
 
+/** A searched name is kept for a minute: long enough that a screen failing
+ * repeatedly does not repeat the request, short enough that a renamed field
+ * loses its old name quickly (#34). */
+const FIELD_SEARCH_TTL_MS = 60 * 1000;
+const FIELD_SEARCH_MAX = 10;
+const fieldSearchCache = new Map<string, { name: string | null; expiresAt: number }>();
+
 /**
- * The names `/field` left out, one exact-id search at a time. A lookup that
- * fails is not fatal: the caller keeps the raw id, and the id is retried after
- * a minute rather than on every failure on the same screen.
+ * The names an exact-id `/field/search` returns for the custom fields a
+ * failure named, one id at a time. The search runs for every named id, so a
+ * field renamed after the catalog was cached still shows its fresh name. A
+ * lookup that fails is not fatal: the caller falls back to the catalog, then
+ * to the raw id.
  */
-export const missingFieldNamesFor = async (
+export const searchedFieldNamesFor = async (
   call: Call,
   ids: readonly string[],
-  known: ReadonlyMap<string, string>,
 ): Promise<Map<string, string>> => {
   const names = new Map<string, string>();
-  const missing = [...new Set(ids)]
-    .filter((id) => isCustomFieldId(id) && !known.has(id))
-    .slice(0, FIELD_SEARCH_MAX);
-  for (const id of missing) {
+  const wanted = [...new Set(ids)].filter((id) => isCustomFieldId(id)).slice(0, FIELD_SEARCH_MAX);
+  for (const id of wanted) {
     const key = `${call.instance}\n${id}`;
     const cached = fieldSearchCache.get(key);
+    let name: string | null;
     if (cached && cached.expiresAt > Date.now()) {
-      if (cached.name) names.set(id, cached.name);
-      continue;
+      name = cached.name;
+    } else {
+      try {
+        name = jiraFieldSearchName(
+          await api<unknown>(call, 'GET', '/rest/api/3/field/search', { query: { query: id } }),
+          id,
+        );
+      } catch {
+        name = null;
+      }
+      fieldSearchCache.set(key, { name, expiresAt: Date.now() + FIELD_SEARCH_TTL_MS });
     }
-    let name: string | null = null;
-    try {
-      name = jiraFieldSearchName(
-        await api<unknown>(call, 'GET', '/rest/api/3/field/search', { query: { query: id } }),
-        id,
-      );
-    } catch {
-      name = null;
-    }
-    fieldSearchCache.set(key, {
-      name,
-      expiresAt: Date.now() + (name === null ? FIELD_NAME_RETRY_MS : FIELD_NAME_TTL_MS),
-    });
     if (name) names.set(id, name);
   }
   return names;

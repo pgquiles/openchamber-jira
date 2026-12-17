@@ -122,8 +122,11 @@ state.
 **Changing state.** Open the issue from the **issues board**. The composer
 picker's preview is for choosing an issue and is read-only, so it has no state
 menu. In the board's detail (the side preview or the issue tab), the state pill
-in the header is a menu. Pick another workflow state and the extension resolves
-the issue's available transition. If Jira asks for fields the transition needs,
+in the header is a menu. Pick another workflow state and the extension reads
+the issue first, then resolves its available transition: a move to the status
+the issue already has answers the issue without a transition, and an issue that
+is gone or not visible refuses the move with Jira's 404 instead of an empty
+answer. If Jira asks for fields the transition needs,
 the change fails with Jira's own 400 error, which names the missing fields
 (a custom field by display name and id, so it stays searchable); finish that
 step in Jira from the issue's header link.
@@ -248,12 +251,10 @@ manifest change for Jira.
   display name and id), and the issue header opens the item in Jira to finish
   the step.
 - Field names for that error come from `/rest/api/3/field`, cached for five
-  minutes per site. When the cached catalog does not have an id Jira named, the
-  extension asks `/field/search` for the exact id, one id at a time, up to ten
-  per failure, and keeps the raw id if the lookup fails. A *renamed* field is
-  not covered: an id the catalog already knows keeps its old name until the
-  cache expires
-  ([#34](https://github.com/pgquiles/openchamber-jira/issues/34)).
+  minutes per site, and from an exact-id `/field/search` that runs for every
+  custom field the failure names — its answer wins over the catalog, so a
+  renamed field shows its fresh name within a minute. One id at a time, up to
+  ten per failure; the raw id survives when neither source knows the field.
 - Reads that Jira rate-limits (429, or 503 with `Retry-After`) are retried, up
   to three attempts and 10 seconds total. Writes are never retried, so a
   comment or transition cannot be duplicated; when the retries run out, the
