@@ -3,8 +3,8 @@
 A Jira Cloud tracker for [OpenChamber](https://openchamber.dev). It adds Jira
 wherever OpenChamber expects a tracker: a **Jira** tab on the issues board, a
 **Link Jira Issue** action in the composer, issue previews, state changes,
-session comments, and project mapping. OpenChamber draws that UI itself; the
-extension does not add a separate rail panel.
+session comments, and project mapping — plus a **Jira panel** in the context
+rail beside the chat, drawn by the extension's own page.
 
 The extension talks to Jira REST API v3 with the Atlassian account's email and
 an API token. OpenChamber keeps the token; the extension's service never sees
@@ -102,13 +102,13 @@ action fails, with a message naming the missing permission or scope.
 
 ## Where Jira appears in OpenChamber
 
-OpenChamber draws tracker UI itself. This extension does **not** add a
-separate Jira rail panel. The Jira card in Settings holds only the connection
-and its optional mapping; it is not the issue list. The list is on the **issues
-board**, and the picker is in the **composer**.
+OpenChamber draws the board, the picker and the detail view itself; the rail
+panel is the extension's own page. The Jira card in Settings holds only the
+connection and its optional mapping; it is not the issue list.
 
 | Where | How to get there | What it shows |
 | --- | --- | --- |
+| Rail panel | The **Jira** icon in the context rail beside the chat (Git, Files, Terminal) | The issues assigned to you, most recently updated first, with people, state and search filters. Selecting an issue shows a peek; link it into the chat or open it in Jira. |
 | Issues board | `Ctrl+K` then `B` (`Cmd+K` then `B` on macOS), or the Command Palette → **Show or hide issues and PRs** | Choose **Jira** in the source menu at the top. The board opens on the repository tab when the project is a Git repository; the Jira tab is beside it. It remembers the tab you chose. |
 | Composer | Click the **+** (Add attachment) button at the bottom-left of the composer → **Link Jira Issue** | The Jira picker: search, people, state, priority, and project filters. The `@` menu is OpenChamber's file mention picker; it does not list Jira issues. |
 | Issue detail | Select an issue on the board, or open a `https://your-site.atlassian.net/browse/KEY-123` link | Description, comments, parent and children, and the available state changes, in the Tracker panel or tab. |
@@ -138,19 +138,21 @@ handler also posts the optional **Session comments** summary when a session
 starts, finishes, or fails. You need the **Add comments** permission in the
 issue's project; without it the reply fails with Jira's own message.
 
-**No rail panel yet (proposed in #16).** The right rail is OpenChamber's strip of
+**The Jira rail panel (#16).** The right rail is OpenChamber's strip of
 panel icons beside the chat (Git, Files, Terminal, and any extension with a
-panel entry). An extension that declares `contributes.panel.entry` gets a tab
-there, with the chat still in view, and its page reads the extension's own
-tracker through `host.tracker` (`list`, `get`, and `filters`). This
-extension's `contributes.panel` declares no `entry`, so it draws no tab and no
-Jira rail panel yet; the board, the composer picker, and the detail view come
-from the tracker contract.
-
-A rail panel — "Assigned to me" with issue rows — is therefore an ordinary
-extension page away. The design and a sketch are tracked in
-[issue #16](https://github.com/pgquiles/openchamber-jira/issues/16); it is not
-implemented yet.
+panel entry). This extension's `contributes.panel.entry` opens the **Jira**
+panel there, with the chat still in view: the issues **Assigned to me**
+(or Created by me, or Anyone) most recently updated first, with the
+declared state filters and a search box. Select an issue to see its state,
+priority, project, comment count and item rows without leaving the panel,
+then **Link to chat** (the host turns the link into a reference chip) or
+**Open in Jira**. The panel reads through the host (`host.tracker`), so the
+credential never reaches the page, and it follows the active account. The
+people filters are the contract's three — Assigned, Created, Anyone; Jira's
+Watching filter would need the tracker contract to grow. Opening the host's
+issue-detail tab from the panel needs an upstream host API
+([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966));
+until then the panel shows its own peek and the web link.
 
 ## Authentication and SSO
 
@@ -308,11 +310,10 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Jira rail panel** — assigned issues, filters, and one selected issue in
-   the right rail, with the board a click away
-   ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
-   2.10.0 gives a guest frame `host.tracker` reads and `contributes.panel.entry`
-   is the tab beside Git, Files and Terminal — this is an extension page away.
+3. **Open the host's issue detail from the rail panel** — the panel peeks at
+   the issue and links it into the chat; opening the real detail tab needs an
+   upstream host API
+   ([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966)).
 
 **Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
 site with each account
