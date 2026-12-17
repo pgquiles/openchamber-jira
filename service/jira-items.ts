@@ -129,8 +129,12 @@ const customFieldsCache = new Map<string, { ids: SiteCustomFields; expiresAt: nu
 
 /**
  * The Epic Link, Sprint and Story point estimate field ids for a site,
- * discovered once. A site without a field answers null quickly instead of
- * failing every read that wants its rows (#6).
+ * discovered once. The catalog (`/field`) answers most fields; the Story
+ * point estimate is catalog-absent on real sites, so a `/field/search` fallback
+ * looks for it — the search text is only a hint, the schema prefix decides,
+ * so a same-named field of another type (a plain float "Story Points") never
+ * matches. A site without a field answers null quickly instead of failing
+ * every read that wants its rows (#6).
  */
 export const siteCustomFields = async (call: Call): Promise<SiteCustomFields> => {
   const cached = customFieldsCache.get(call.instance);
@@ -140,11 +144,37 @@ export const siteCustomFields = async (call: Call): Promise<SiteCustomFields> =>
     const fields = await api<unknown>(call, 'GET', '/rest/api/3/field');
     ids = {
       epicLink: epicLinkFieldId(fields),
-      sprint: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-sprint-field'),
-      estimate: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-estimate-field'),
+      sprint: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-sprint'),
+      estimate: schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:jsw-story-points')
+        ?? schemaCustomFieldId(fields, 'com.pyxis.greenhopper.jira:gh-estimate'),
     };
   } catch {
     ids = { epicLink: null, sprint: null, estimate: null };
+  }
+  if (ids.sprint === null || ids.estimate === null) {
+    // The catalog omits some Jira Software fields; search for what is missing,
+    // one hint per field, and let the schema prefix filter the answer.
+    const searchFor = async (hint: string): Promise<unknown> => {
+      try {
+        const answer = await api<{ values?: unknown } | unknown[]>(call, 'GET', '/rest/api/3/field/search', { query: { query: hint } });
+        // /field answers a bare array; /field/search answers a page.
+        if (Array.isArray(answer)) return answer;
+        if (answer && typeof answer === 'object' && Array.isArray((answer as { values?: unknown }).values)) {
+          return (answer as { values: unknown[] }).values;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+    if (ids.sprint === null) {
+      ids.sprint = schemaCustomFieldId(await searchFor('Sprint'), 'com.pyxis.greenhopper.jira:gh-sprint');
+    }
+    if (ids.estimate === null) {
+      const searched = await searchFor('Story point');
+      ids.estimate = schemaCustomFieldId(searched, 'com.pyxis.greenhopper.jira:jsw-story-points')
+        ?? schemaCustomFieldId(searched, 'com.pyxis.greenhopper.jira:gh-estimate');
+    }
   }
   const found = ids.epicLink !== null || ids.sprint !== null || ids.estimate !== null;
   customFieldsCache.set(call.instance, {

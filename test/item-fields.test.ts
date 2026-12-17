@@ -19,7 +19,7 @@ import { itemRowsOf } from '../service/jira-items.ts';
 
 const ACCOUNT = { id: 'acc-1', login: 'mona@example.com' };
 const LIST = { state: 'open', people: 'any', priority: 'all', containerId: null } as const;
-const IDS = { epicLink: 'customfield_10014', sprint: 'customfield_10020', estimate: 'customfield_10021' };
+const IDS = { epicLink: 'customfield_10014', sprint: 'customfield_10020', estimate: 'customfield_10016' };
 
 let jira: FakeJira;
 let running: RunningService;

@@ -89,7 +89,7 @@ export type FakeJira = {
   /** Refuse the next field-search read. */
   failNextFieldSearch: (status: number, message: string) => void;
   /** Fields that `/field` omits but `/field/search` can find. */
-  setSearchOnlyFields: (fields: Array<{ id: string; name: string }> | null) => void;
+  setSearchOnlyFields: (fields: Array<{ id: string; name: string; schema?: { custom?: string } }> | null) => void;
   /** The account's saved filters, as `/filter/my` lists them. */
   setFilters: (filters: Array<{ id: string; name: string; keys: string[] }> | null) => void;
   /** The site's Agile boards; null means no Jira Software (the Agile API 404s). */
@@ -408,7 +408,11 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
   let transitionFailure: Record<string, string> | null = null;
   let fieldFailure: { status: number; message: string } | null = null;
   let fieldSearchFailure: { status: number; message: string } | null = null;
-  let searchOnlyFields = [{ id: 'customfield_10047', name: 'Change reason' }];
+  let searchOnlyFields = [
+    { id: 'customfield_10047', name: 'Change reason' },
+    { id: 'customfield_10016', name: 'Story point estimate', schema: { custom: 'com.pyxis.greenhopper.jira:jsw-story-points' } },
+    { id: 'customfield_10038', name: 'Story Points', schema: { custom: 'com.atlassian.jira.plugin.system.customfield-types:float' } },
+  ];
   let filters: Array<{ id: string; name: string; keys: string[] }> = [
     { id: '10001', name: 'My open work', keys: ['PROJ-1'] },
   ];
@@ -482,7 +486,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
         description: issue.description as Json,
         issuetype: issueTypeJson(issue),
         ...(issue.epicLink ? { customfield_10014: issue.epicLink } : {}),
-        ...(issue.sprint ? { customfield_10020: [{ id: '1', name: issue.sprint }], customfield_10021: issue.storyPoints ?? null } : {}),
+        ...(issue.sprint ? { customfield_10020: [{ id: issue.sprintId ?? '1', name: issue.sprint }], customfield_10016: issue.storyPoints ?? null } : {}),
         ...(issue.dueDate ? { duedate: issue.dueDate } : {}),
         ...(issue.components && issue.components.length > 0 ? { components: issue.components.map((name) => ({ name })) } : {}),
         ...(issue.fixVersions && issue.fixVersions.length > 0 ? { fixVersions: issue.fixVersions.map((name) => ({ name })) } : {}),
@@ -687,12 +691,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
           {
             id: 'customfield_10020',
             name: 'Sprint',
-            schema: { type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-sprint-field' },
-          },
-          {
-            id: 'customfield_10021',
-            name: 'Story point estimate',
-            schema: { type: 'number', custom: 'com.pyxis.greenhopper.jira:gh-estimate-field' },
+            schema: { type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-sprint' },
           },
         ] as unknown as Json);
         return;
