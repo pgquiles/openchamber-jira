@@ -10,6 +10,12 @@ import manifest from '../package.json';
 const tracker = manifest.openchamber.contributes.tracker;
 
 describe('the tracker manifest', () => {
+  test('declares the panel page the rail tab opens', () => {
+    const panel = manifest.openchamber.contributes.panel;
+    expect(panel.id).toBe('jira-tracker');
+    expect(panel.entry).toBe('panel/index.html');
+  });
+
   test('declares the capabilities the host gates UI on', () => {
     expect(tracker.capabilities).toMatchObject({
       multipleAccounts: true,

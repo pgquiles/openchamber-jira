@@ -192,10 +192,11 @@
 
       <section id="using">
         <h2><span class="h-num">06</span>Where Jira appears</h2>
-        <p>OpenChamber draws the tracker UI itself. The extension does not add a separate Jira rail panel, and the Jira card in Settings holds only the connection and its optional mapping. The issue list is the <strong>Jira</strong> tab on the issues board; the picker is a composer action.</p>
+        <p>OpenChamber draws the board, the picker and the detail view itself; the rail panel is the extension's own page. The Jira card in Settings holds only the connection and its optional mapping; it is not the issue list.</p>
         <table>
           <thead><tr><th>Surface</th><th>How to open it</th><th>What it is for</th></tr></thead>
           <tbody>
+            <tr><td>Rail panel</td><td>The <strong>Jira</strong> icon in the context rail beside the chat</td><td>The issues assigned to you, with people, state and search filters; a peek at a selected issue, a link into the chat, and an open-in-Jira action.</td></tr>
             <tr><td>Issues board</td><td><span class="kbd">Ctrl</span>+<span class="kbd">K</span>, then <span class="kbd">B</span> (<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span> on macOS), or the Command Palette → <strong>Show or hide issues and PRs</strong></td><td>Choose <strong>Jira</strong> in the source menu. The board opens on the repository tab when the project is a Git repository; the Jira tab is beside it. It remembers your choice.</td></tr>
             <tr><td>Composer</td><td>The <strong>+</strong> (Add attachment) button at the bottom-left of the composer → <strong>Link Jira Issue</strong></td><td>The Jira picker. The <span class="kbd">@</span> menu is OpenChamber's file mention picker; it does not list Jira issues.</td></tr>
             <tr><td>Issue detail</td><td>Select an issue on the board, or open a Jira issue URL</td><td>Description, comments with a reply box, item rows, parent and children, and the state menu in the header, in the Tracker panel or tab.</td></tr>
@@ -203,9 +204,9 @@
           </tbody>
         </table>
         <div class="callout info">
-          <span class="callout-title">What “rail panel” means (and why there is not one)</span>
-          <p>OpenChamber's right rail is the strip of panel icons beside the chat: Git, Files, Terminal, and any extension that ships a panel page. An extension gets one by pointing <code>contributes.panel.entry</code> at an HTML page. This extension's panel has no <code>entry</code>, so no Jira icon or Jira panel appears there. The tracker contract itself only draws the board tab, the composer picker, and the detail view.</p>
-          <p>A Jira rail panel would be an extra view — for example, a list of issues assigned to you that opens from a Jira icon. The idea, with a sketch, is tracked in <a href="https://github.com/pgquiles/openchamber-jira/issues/16" target="_blank" rel="noopener">issue #16</a>. It is not implemented yet, but nothing upstream stands in the way: OpenChamber 2.10.0 gives a guest frame <code>host.tracker</code> reads, and <code>contributes.panel.entry</code> is the tab beside Git, Files and Terminal — the extension only needs to ship the page.</p>
+          <span class="callout-title">The Jira rail panel</span>
+          <p>OpenChamber's right rail is the strip of panel icons beside the chat: Git, Files, Terminal, and any extension that ships a panel page. The extension ships one: the <strong>Jira</strong> icon opens the issues assigned to you, most recently updated first, with people, state and search filters. The page reads through <code>host.tracker</code>, so the credential never reaches it, and it follows the active account.</p>
+          <p>Selecting an issue shows its state, priority, project, comment count and field rows; <strong>Link to chat</strong> inserts a reference chip and <strong>Open in Jira</strong> leaves for the site. The people filters are the contract's three — Assigned, Created, Anyone. Opening the host's issue-detail tab from the panel waits on <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>.</p>
         </div>
         <h3>Status and comments</h3>
         <p>Open the issue from the issues board. The composer picker's preview is for choosing an issue and stays read-only; the board's detail (side preview or issue tab) has the state menu. Click the state pill in the header to move the issue. The extension reads the issue first and then resolves its available transition, sending only the destination: a move to the status the issue already has answers the issue without a transition, and an issue that is gone or not visible refuses the move with Jira's 404 instead of an empty answer. A transition screen that needs fields fails with Jira's own 400 error, which names the missing fields (a custom field by display name and id; see <a href="#states">States and transitions</a>).</p>
@@ -374,7 +375,7 @@ npm run zip         # openchamber-jira.zip</code></pre>
         <ol>
           <li><strong>OAuth 2.0 3LO</strong> for organizations that block personal API tokens (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</li>
           <li><strong>Create and edit issues</strong> — needs the tracker contract to grow (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</li>
-          <li><strong>Jira rail panel</strong> (<a href="https://github.com/pgquiles/openchamber-jira/issues/16" target="_blank" rel="noopener">#16</a>) — the slot exists, the page is not written yet.</li>
+          <li><strong>Open the host's issue detail from the rail panel</strong> (<a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>).</li>
         </ol>
         <p>See all <a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener">open issues and labels</a> for the full list.</p>
         <p class="next-prev"><a href="index.html">← Back to the overview</a><a href="index.html#install">Install →</a></p>
