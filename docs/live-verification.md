@@ -136,19 +136,31 @@ own title. Evidence on
   no connection to the site and wakes no service; the server refuses the read.
   Not a cross-site leak.
 
-## 0.4.0 additions for the next run
+## 2026-12-17 run: the 0.4.0 additions
 
-- [ ] **Saved filters (#8)** — the account's saved filters appear in the
-      picker's filter menu; choosing one scopes the list and the fixed filters
-      apply on top; a filter on one site never reads the other.
-- [ ] **Item rows (#6)** — sprint, story points, due date, components and fix
-      version show on an issue, in the board list and the detail alike; an
-      issue without them shows no rows, not empty ones.
-- [ ] **Reply box (#40)** — a comment typed in the issue detail posts to Jira
-      and reads back.
-- [ ] **Account health (#3)** — a write refused for permission shows
-      *needs attention* on the account card with Jira's reason; a reconnect or
-      a successful write clears it.
+Extension 0.4.0 (`3349db3`), same two disposable sites and accounts as the
+two-site run. The provider half ran through a loopback harness playing
+OpenChamber's outbound proxy; the reply box was exercised in the app.
+
+- [x] **Saved filters (#8)** — the account's three saved filters listed under
+      their own group in the picker's filter menu; applying `Filter for OCT
+      board` scoped the list to the 8 OCT issues with the fixed filters on
+      top; a non-numeric filter id was refused with 400 before any search;
+      site B listed none and was never read through site A's filter.
+- [x] **Item rows (#6)** — `OCT-1` shows `due-date`, `components`, and
+      `fix-version` rows, identical in the board list and the detail; the
+      sprint row is correctly absent (the site's catalog carries no sprint
+      field — left out, not empty); site B's `OCT-1` carries no leaked rows.
+- [x] **Reply box (#40)** — a comment typed in the issue detail posted to Jira
+      and was verified in the site's web UI.
+- [x] **Account health (#3)** — the `health: {state:'ok'}` envelope verified
+      live on `auth.verify`. The needs-attention trigger needs a permission
+      gap the test account does not have, so its firing and clearing are
+      covered by the unit tests instead (`test/account-health.test.ts`).
+
+Setup data on site A's OCT project, kept for future runs: one component
+("OpenChamber live check"), one version ("0.4.0-live-check"), a due date on
+`OCT-1`, and two marker comments.
 
 ## Last run
 
