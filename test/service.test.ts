@@ -1,43 +1,32 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import net from 'node:net';
-import { fileURLToPath } from 'node:url';
 
 import {
-  OPENCHAMBER_HOST_CALLBACK_URL,
-  SOURCE_CONTROL_OUTBOUND_METHODS,
-  TRACKER_OUTBOUND_PATH,
   TRACKER_PROVIDER_PATH,
-  isTrackerProviderWriteMethod,
   type TrackerProviderDataByMethod,
   type TrackerProviderInputs,
   type TrackerProviderMethod,
+  type TrackerProviderResult,
 } from '@openchamber/sdk';
 import { trackerProviderSchemasV1 as schemas } from '@openchamber/sdk/schemas';
 
 import { startFakeJira, type FakeJira } from './fixtures/fake-jira.ts';
+import {
+  callFactory,
+  readOf,
+  startProxy,
+  startService,
+  type CallOptions,
+  type Grant,
+  type RunningService,
+} from './helpers/service-harness.ts';
 
-// Runs the checked-in service bundle the way OpenChamber does: a loopback port
-// and bearer, a callback listener that plays OpenChamber's outbound proxy (handle
-// → Jira origin, Basic credential, allowed methods), and a fake Jira Cloud behind
-// it. Every answer is parsed with the SDK's tracker schemas.
+// Runs the checked-in service bundle the way OpenChamber does, through the
+// shared harness in helpers/service-harness.ts. Every answer is parsed with
+// the SDK's tracker schemas.
 
-const serviceEntry = fileURLToPath(new URL('../service/main.js', import.meta.url));
-const PROVIDER = 'ext-jira-tracker';
-const READ_ONLY: readonly string[] = ['GET'];
 const ACCOUNT = { id: 'acc-1', login: 'mona@example.com' };
 const LIST: TrackerProviderInputs['items.list'] = { state: 'open', people: 'any', priority: 'all', containerId: null };
 const fieldSearches = (site: FakeJira) => site.requests.filter((request) => request.path === '/rest/api/3/field/search');
-
-type Grant = { origin: string; token: string | null; email: string; methods: readonly string[] };
-type CallOptions<M extends TrackerProviderMethod> = {
-  token: string | null;
-  account?: { id: string; login: string | null } | null;
-  input?: TrackerProviderInputs[M];
-  methods?: readonly string[];
-  origin?: string;
-};
 
 let jira: FakeJira;
 let secondSite: FakeJira;
@@ -45,50 +34,12 @@ let serverDeployment: FakeJira;
 let authRequired: FakeJira;
 let redirectServer: ReturnType<typeof Bun.serve>;
 let htmlServer: ReturnType<typeof Bun.serve>;
-let service: ChildProcess;
+let running: RunningService;
+let proxy: ReturnType<typeof startProxy>;
 let servicePort = 0;
-const serviceToken = randomBytes(16).toString('hex');
+let serviceToken = '';
+let callTracker: ReturnType<typeof callFactory>;
 const handles = new Map<string, Grant>();
-let callback: ReturnType<typeof Bun.serve>;
-
-const freePort = (): Promise<number> => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => {
-    const address = server.address();
-    server.close(() => resolve(Number(typeof address === 'object' && address ? address.port : 0)));
-  });
-});
-
-const startService = async (): Promise<{ service: ChildProcess; port: number }> => {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const port = await freePort();
-    const child = spawn('node', [serviceEntry], {
-      env: {
-        PATH: process.env.PATH,
-        OPENCHAMBER_SERVICE_PORT: String(port),
-        OPENCHAMBER_SERVICE_TOKEN: serviceToken,
-        [OPENCHAMBER_HOST_CALLBACK_URL]: `http://127.0.0.1:${callback.port}`,
-      },
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
-    let stderr = '';
-    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/health`, { headers: { authorization: `Bearer ${serviceToken}` } });
-        if (response.ok) return { service: child, port };
-      } catch {
-        // not listening yet
-      }
-      await new Promise((resolve) => { setTimeout(resolve, 25); });
-    }
-    child.kill();
-    if (!stderr.includes('EADDRINUSE')) throw new Error(`service did not start:\n${stderr}`);
-  }
-  throw new Error('service could not find a free port');
-};
 
 beforeAll(async () => {
   jira = await startFakeJira();
@@ -106,119 +57,28 @@ beforeAll(async () => {
     fetch: () => new Response('<html>Not Jira</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
   });
 
-  callback = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname !== TRACKER_OUTBOUND_PATH) {
-        return Response.json({ error: { message: 'not found', code: 'NOT_FOUND' } }, { status: 404 });
-      }
-      const grant = handles.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''));
-      if (!grant) {
-        return Response.json({ error: { message: 'Unknown handle', code: 'HANDLE_UNKNOWN' } }, { status: 403 });
-      }
-      const outbound = await request.json() as {
-        method: string;
-        path: string;
-        query?: Record<string, string>;
-        headers?: Record<string, string>;
-        body?: string;
-      };
-      if (!grant.methods.includes(outbound.method)) {
-        return Response.json({
-          error: { message: `A read's handle sends GET; ${outbound.method} is refused`, code: 'METHOD_NOT_ALLOWED' },
-        }, { status: 403 });
-      }
-      const target = new URL(outbound.path, grant.origin);
-      if (target.origin !== grant.origin) {
-        return Response.json({ error: { message: 'Off the instance', code: 'OFF_ORIGIN' } }, { status: 403 });
-      }
-      for (const [key, value] of Object.entries(outbound.query ?? {})) target.searchParams.set(key, value);
-      const headers = new Headers(outbound.headers as Record<string, string> | undefined);
-      if (grant.token !== null) {
-        headers.set('authorization', `Basic ${Buffer.from(`${grant.email}:${grant.token}`).toString('base64')}`);
-      }
-      let answer: Response;
-      try {
-        answer = await fetch(target, {
-          method: outbound.method,
-          headers,
-          body: outbound.body,
-          redirect: 'manual',
-        });
-      } catch {
-        return Response.json({
-          error: { message: 'The forge did not answer', code: 'FORGE_UNREACHABLE' },
-        }, { status: 502 });
-      }
-      // The host relays content-type, Retry-After and the numeric headers,
-      // never Location.
-      const relayed: Record<string, string> = {
-        'content-type': answer.headers.get('content-type') ?? '',
-      };
-      for (const [name, value] of answer.headers) {
-        const lower = name.toLowerCase();
-        if (lower === 'retry-after' || lower.startsWith('x-ratelimit-')) relayed[lower] = value;
-      }
-      return Response.json({
-        status: answer.status,
-        headers: relayed,
-        body: await answer.text(),
-      });
-    },
-  });
-
-  ({ service, port: servicePort } = await startService());
+  proxy = startProxy(handles);
+  running = await startService(`http://127.0.0.1:${proxy.port}`);
+  servicePort = running.port;
+  serviceToken = running.token;
+  callTracker = callFactory(running, handles, { origin: jira.origin, email: jira.email });
 });
 
 afterAll(async () => {
-  service?.kill();
-  callback?.stop(true);
+  running?.child.kill();
+  proxy?.stop();
   redirectServer?.stop(true);
   htmlServer?.stop(true);
   await Promise.all([jira?.close(), secondSite?.close(), serverDeployment?.close(), authRequired?.close()]);
 });
 
-let requests = 0;
+const call = <M extends TrackerProviderMethod>(method: M, options: CallOptions<M>) => (
+  callTracker(method, { ...options, origin: options.origin ?? jira.origin })
+);
 
-const call = async <M extends TrackerProviderMethod>(method: M, {
-  token, account = null, input, methods, origin,
-}: CallOptions<M>) => {
-  const handle = randomBytes(16).toString('base64url');
-  handles.set(handle, {
-    origin: origin ?? jira.origin,
-    token,
-    email: jira.email,
-    methods: methods ?? (isTrackerProviderWriteMethod(method) ? SOURCE_CONTROL_OUTBOUND_METHODS : READ_ONLY),
-  });
-  try {
-    const response = await fetch(`http://127.0.0.1:${servicePort}${TRACKER_PROVIDER_PATH}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${serviceToken}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        v: 1,
-        requestId: `req-${requests += 1}`,
-        method,
-        provider: PROVIDER,
-        session: { instance: origin ?? jira.origin, handle, account },
-        input: input ?? {},
-      }),
-    });
-    expect(response.status).toBe(200);
-    return schemas.envelope.parse(await response.json());
-  } finally {
-    handles.delete(handle);
-  }
-};
-
-const read = async <M extends TrackerProviderMethod>(method: M, input: TrackerProviderInputs[M]) => {
-  const result = await call(method, { token: 'jira-token', account: ACCOUNT, input });
-  if (!result.ok) throw new Error(`${method} failed: ${result.error.message}`);
-  const parsed = schemas.data[method].safeParse(result.data);
-  if (!parsed.success) throw new Error(`${method} does not match its schema: ${parsed.error.message}`);
-  // SAFETY: `schemas.data[method]` is the schema of this method's answer.
-  return parsed.data as TrackerProviderDataByMethod[M];
-};
+const read = async <M extends TrackerProviderMethod>(method: M, input: TrackerProviderInputs[M]): Promise<TrackerProviderDataByMethod[M]> => (
+  readOf(method, await call(method, { token: 'jira-token', account: ACCOUNT, input }))
+);
 
 const lastRequest = (path: string, method?: string) => [...jira.requests].reverse()
   .find((request) => request.path === path && (method === undefined || request.method === method));
@@ -576,6 +436,7 @@ describe('comments.create', () => {
 
 describe('items.updateState', () => {
   test('finds the transition to the requested status and applies it', async () => {
+    const readFrom = jira.requests.length;
     const { item } = await read('items.updateState', { id: 'PROJ-1', stateId: '5' });
     expect(item).toMatchObject({
       identifier: 'PROJ-1',
@@ -583,6 +444,27 @@ describe('items.updateState', () => {
     });
     const request = lastRequest('/rest/api/3/issue/PROJ-1/transitions', 'POST');
     expect(JSON.parse(request?.body ?? '{}')).toEqual({ transition: { id: '22' } });
+    // The move reads the issue before it resolves and applies the transition.
+    const at = (method: string, path: string) => jira.requests
+      .slice(readFrom)
+      .findIndex((entry) => entry.method === method && entry.path === path);
+    const issueRead = at('GET', '/rest/api/3/issue/PROJ-1');
+    const transitionsRead = at('GET', '/rest/api/3/issue/PROJ-1/transitions');
+    const move = at('POST', '/rest/api/3/issue/PROJ-1/transitions');
+    expect(issueRead).toBeGreaterThanOrEqual(0);
+    expect(transitionsRead).toBeGreaterThan(issueRead);
+    expect(move).toBeGreaterThan(transitionsRead);
+  });
+
+  test('answers the issue unchanged when it is already in the target status', async () => {
+    // PROJ-1 is Done from the test above; Done to Done is not a transition.
+    const moves = () => jira.requests
+      .filter((request) => request.method === 'POST' && request.path === '/rest/api/3/issue/PROJ-1/transitions')
+      .length;
+    const before = moves();
+    const { item } = await read('items.updateState', { id: 'PROJ-1', stateId: '5' });
+    expect(item).toMatchObject({ identifier: 'PROJ-1', state: { id: '5', name: 'Done' } });
+    expect(moves()).toBe(before);
   });
 
   test('names the fields a workflow screen requires', async () => {
@@ -729,10 +611,18 @@ describe('items.updateState', () => {
     });
     expect(refused).toMatchObject({ ok: false, error: { status: 409, code: 'NO_TRANSITION' } });
     expect(refused.ok === false && refused.error.message).toContain('transition');
+    // Reading the issue first lets the refusal name where the issue stands.
+    expect(refused.ok === false && refused.error.message).toContain('Done');
   });
 
-  test('answers null for an unknown issue', async () => {
-    expect(await read('items.updateState', { id: 'PROJ-999', stateId: '5' })).toEqual({ item: null });
+  test('refuses an unknown issue instead of an empty move', async () => {
+    const refused = await call('items.updateState', {
+      token: 'jira-token', account: ACCOUNT, input: { id: 'PROJ-999', stateId: '5' },
+    });
+    expect(refused).toMatchObject({ ok: false, error: { status: 404, code: 'JIRA_NOT_FOUND' } });
+    expect(refused.ok === false && refused.error.message).toContain('may be gone');
+    expect(jira.requests.some((request) => request.method === 'POST' && request.path === '/rest/api/3/issue/PROJ-999/transitions'))
+      .toBe(false);
   });
 });
 
