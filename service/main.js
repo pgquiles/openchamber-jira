@@ -81,6 +81,8 @@ var SERVICE_SCHEDULE_IDLE_MS = 10 * 60000;
 var MENTIONS_IDLE_MS = 10 * 60000;
 // node_modules/@openchamber/sdk/dist/file-editor.js
 var patternExpressions = new Map;
+// node_modules/@openchamber/sdk/dist/opencode-plugin.js
+var RESERVED_OPTION_KEYS = new Set(["prototype", "constructor"]);
 // node_modules/@openchamber/sdk/dist/contract.js
 var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
 var GUEST_GENERATE_LATE_KEEP_MS = 60 * 60000;
@@ -105,6 +107,7 @@ var HOST_REQUEST_ERROR_CODES = [
   "DENIED",
   "NO_MODEL",
   "MODEL_FAILED",
+  "TOO_MANY_NOTIFICATIONS",
   "UNSUPPORTED"
 ];
 var SERVICE_STATUS_VALUES = ["stopped", "starting", "ready", "failed"];
@@ -114,11 +117,14 @@ var fileStatKindSet = new Set(GUEST_FILE_STAT_KINDS);
 var HOST_PUSH_TYPES = new Set([
   "workspace",
   "shells",
+  "knowledge",
+  "workflow-runs",
   "ready",
   "directory",
   "session",
   "connection",
   "settings",
+  "opencode-plugin-options",
   "session-lifecycle",
   "item",
   "resolve",
@@ -203,12 +209,14 @@ var TRACKER_PROVIDER_WIRE_VERSION = 1;
 var TRACKER_PROVIDER_METHODS = [
   "auth.probe",
   "auth.verify",
+  "auth.status",
   "items.list",
   "items.get",
   "items.updateState",
   "items.liveSummaries",
   "states.list",
   "containers.list",
+  "filters.list",
   "comments.create"
 ];
 var TRACKER_PROVIDER_ERROR_MESSAGE_MAX = 2000;
@@ -240,12 +248,17 @@ var readTrackerProviderRequest = (body) => {
   if (Object(session) !== session || session === null || session === undefined)
     return null;
   const { instance, handle } = session;
-  if (String(instance) !== instance || instance.length === 0 || String(handle) !== handle || handle.length === 0)
+  if (String(handle) !== handle || handle.length === 0)
     return null;
   const account = readNotificationsAccount(session.account);
   if (account === undefined)
     return null;
-  return { v: TRACKER_PROVIDER_WIRE_VERSION, requestId, method, provider, session: { instance, handle, account }, input };
+  const json = input;
+  if (method === "auth.status" && instance === null)
+    return { v: TRACKER_PROVIDER_WIRE_VERSION, requestId, method, provider, session: { instance, handle, account }, input: json };
+  if (String(instance) !== instance || instance.length === 0)
+    return null;
+  return { v: TRACKER_PROVIDER_WIRE_VERSION, requestId, method, provider, session: { instance, handle, account }, input: json };
 };
 
 class TrackerOutboundError extends Error {
@@ -964,13 +977,7 @@ var buildJql = (input, priorityNames) => {
   return { jql: `${where.join(" AND ")} ORDER BY updated DESC`, matchesNothing: false };
 };
 
-// service/main.ts
-var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
-var serviceToken = process.env.OPENCHAMBER_SERVICE_TOKEN ?? "";
-if (!port || !serviceToken) {
-  console.error("OPENCHAMBER_SERVICE_PORT and OPENCHAMBER_SERVICE_TOKEN are required");
-  process.exit(1);
-}
+// service/jira-api.ts
 var outbound = createTrackerOutbound({ env: process.env });
 
 class CallError extends Error {
@@ -1078,6 +1085,69 @@ var orNull = async (request) => {
 };
 var seg = encodeURIComponent;
 var textOf = (value) => typeof value === "string" && value !== "" ? value : null;
+
+// service/jira-catalog.ts
+var PRIORITY_TTL_MS = 5 * 60 * 1000;
+var priorityCache = new Map;
+var sitePriorities = async (call) => {
+  const cached = priorityCache.get(call.instance);
+  if (cached && cached.expiresAt > Date.now())
+    return cached.names;
+  const answer = await api(call, "GET", "/rest/api/3/priority");
+  const names = Array.isArray(answer) ? answer.flatMap((priority) => typeof priority?.name === "string" ? [priority.name] : []) : [];
+  priorityCache.set(call.instance, { names, expiresAt: Date.now() + PRIORITY_TTL_MS });
+  return names;
+};
+var FIELD_NAME_TTL_MS = 5 * 60 * 1000;
+var FIELD_NAME_RETRY_MS = 60 * 1000;
+var FIELD_SEARCH_MAX = 10;
+var fieldNameCache = new Map;
+var fieldSearchCache = new Map;
+var fieldNamesFor = async (call) => {
+  const cached = fieldNameCache.get(call.instance);
+  if (cached && cached.expiresAt > Date.now())
+    return cached.names;
+  let names = null;
+  try {
+    names = jiraFieldNames(await api(call, "GET", "/rest/api/3/field"));
+  } catch {
+    names = null;
+  }
+  fieldNameCache.set(call.instance, {
+    names,
+    expiresAt: Date.now() + (names === null ? FIELD_NAME_RETRY_MS : FIELD_NAME_TTL_MS)
+  });
+  return names;
+};
+var missingFieldNamesFor = async (call, ids, known) => {
+  const names = new Map;
+  const missing = [...new Set(ids)].filter((id) => isCustomFieldId(id) && !known.has(id)).slice(0, FIELD_SEARCH_MAX);
+  for (const id of missing) {
+    const key = `${call.instance}
+${id}`;
+    const cached = fieldSearchCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (cached.name)
+        names.set(id, cached.name);
+      continue;
+    }
+    let name = null;
+    try {
+      name = jiraFieldSearchName(await api(call, "GET", "/rest/api/3/field/search", { query: { query: id } }), id);
+    } catch {
+      name = null;
+    }
+    fieldSearchCache.set(key, {
+      name,
+      expiresAt: Date.now() + (name === null ? FIELD_NAME_RETRY_MS : FIELD_NAME_TTL_MS)
+    });
+    if (name)
+      names.set(id, name);
+  }
+  return names;
+};
+
+// service/jira-items.ts
 var itemUrl = (instance, key) => `${instance.replace(/\/+$/, "")}/browse/${seg(key)}`;
 var personOf = (person) => {
   if (!person || typeof person !== "object")
@@ -1273,17 +1343,14 @@ var loadItem = async (call, id, withComments) => {
   }
   return item;
 };
-var PRIORITY_TTL_MS = 5 * 60 * 1000;
-var priorityCache = new Map;
-var sitePriorities = async (call) => {
-  const cached = priorityCache.get(call.instance);
-  if (cached && cached.expiresAt > Date.now())
-    return cached.names;
-  const answer = await api(call, "GET", "/rest/api/3/priority");
-  const names = Array.isArray(answer) ? answer.flatMap((priority) => typeof priority?.name === "string" ? [priority.name] : []) : [];
-  priorityCache.set(call.instance, { names, expiresAt: Date.now() + PRIORITY_TTL_MS });
-  return names;
-};
+
+// service/main.ts
+var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
+var serviceToken = process.env.OPENCHAMBER_SERVICE_TOKEN ?? "";
+if (!port || !serviceToken) {
+  console.error("OPENCHAMBER_SERVICE_PORT and OPENCHAMBER_SERVICE_TOKEN are required");
+  process.exit(1);
+}
 var handlers = {
   "auth.probe": async (call) => {
     let response;
@@ -1346,6 +1413,7 @@ var handlers = {
       account.avatarUrl = avatarUrl;
     return { account };
   },
+  "auth.status": async () => ({ account: null }),
   "items.list": async (call, input) => {
     const filters = {
       state: input.state,
@@ -1383,14 +1451,23 @@ var handlers = {
     item: await loadItem(call, input.id, true)
   }),
   "items.updateState": async (call, input) => {
-    const answer = await orNull(api(call, "GET", `/rest/api/3/issue/${seg(input.id)}/transitions`));
-    if (!answer)
-      return { item: null };
+    const issue = await api(call, "GET", `/rest/api/3/issue/${seg(input.id)}`, {
+      query: { fields: ISSUE_FIELDS }
+    });
+    const summary = summaryOf(call, issue);
+    if (!summary)
+      throw new CallError("Jira answered with an issue this service cannot read.", 502, { code: "JIRA_MALFORMED" });
+    const currentId = summary.state ? summary.state.id : null;
+    if (currentId !== null && currentId === input.stateId) {
+      return { item: await loadItem(call, input.id, false) };
+    }
+    const answer = await api(call, "GET", `/rest/api/3/issue/${seg(input.id)}/transitions`);
     const transitions = Array.isArray(answer.transitions) ? answer.transitions : [];
     const transition = transitions.find((entry) => String(entry.to?.id ?? "") === input.stateId);
     const transitionId = transition ? textOf(transition.id) : null;
     if (!transitionId) {
-      throw new CallError(`Jira has no transition from this issue's current status to ${input.stateId}.`, 409, { code: "NO_TRANSITION" });
+      const from = summary.state?.name ? ` from ${summary.state.name}` : " from this issue's current status";
+      throw new CallError(`Jira has no transition${from} to status ${input.stateId}.`, 409, { code: "NO_TRANSITION" });
     }
     await api(call, "POST", `/rest/api/3/issue/${seg(input.id)}/transitions`, {
       body: { transition: { id: transitionId } }
@@ -1478,6 +1555,7 @@ var handlers = {
     }
     return { containers };
   },
+  "filters.list": async () => ({ filters: [] }),
   "comments.create": async (call, input) => {
     let body;
     try {
@@ -1493,54 +1571,6 @@ var handlers = {
       throw new CallError("Jira created the comment but answered no id.", 502, { code: "JIRA_MALFORMED" });
     return { comment: { id: truncate(id, 1024) } };
   }
-};
-var FIELD_NAME_TTL_MS = 5 * 60 * 1000;
-var FIELD_NAME_RETRY_MS = 60 * 1000;
-var FIELD_SEARCH_MAX = 10;
-var fieldNameCache = new Map;
-var fieldSearchCache = new Map;
-var fieldNamesFor = async (call) => {
-  const cached = fieldNameCache.get(call.instance);
-  if (cached && cached.expiresAt > Date.now())
-    return cached.names;
-  let names = null;
-  try {
-    names = jiraFieldNames(await api(call, "GET", "/rest/api/3/field"));
-  } catch {
-    names = null;
-  }
-  fieldNameCache.set(call.instance, {
-    names,
-    expiresAt: Date.now() + (names === null ? FIELD_NAME_RETRY_MS : FIELD_NAME_TTL_MS)
-  });
-  return names;
-};
-var missingFieldNamesFor = async (call, ids, known) => {
-  const names = new Map;
-  const missing = [...new Set(ids)].filter((id) => isCustomFieldId(id) && !known.has(id)).slice(0, FIELD_SEARCH_MAX);
-  for (const id of missing) {
-    const key = `${call.instance}
-${id}`;
-    const cached = fieldSearchCache.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      if (cached.name)
-        names.set(id, cached.name);
-      continue;
-    }
-    let name = null;
-    try {
-      name = jiraFieldSearchName(await api(call, "GET", "/rest/api/3/field/search", { query: { query: id } }), id);
-    } catch {
-      name = null;
-    }
-    fieldSearchCache.set(key, {
-      name,
-      expiresAt: Date.now() + (name === null ? FIELD_NAME_RETRY_MS : FIELD_NAME_TTL_MS)
-    });
-    if (name)
-      names.set(id, name);
-  }
-  return names;
 };
 var failureOf = (error) => {
   const failure = {
@@ -1597,7 +1627,7 @@ var server = http.createServer((req, res) => {
     return;
   }
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  if (url.pathname === "/health") {
+  if (url.pathname === "/health" && req.method === "GET") {
     send(res, 200, { ok: true });
     return;
   }
@@ -1609,6 +1639,10 @@ var server = http.createServer((req, res) => {
     const request = readTrackerProviderRequest(body);
     if (!request) {
       send(res, 400, { error: "not a tracker call this service understands" });
+      return;
+    }
+    if (request.session.instance === null) {
+      send(res, 200, { ok: true, data: { account: null } });
       return;
     }
     send(res, 200, await answer(request.method, { instance: request.session.instance, handle: request.session.handle }, request.input));
