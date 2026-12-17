@@ -103,7 +103,7 @@
       <div class="note-box">
         <span class="label">Not in Settings</span>
         <p><strong>Settings → Integrations → Extension accounts → Jira</strong> is only the connection, project mapping, and the session-comment switch. If you connected the account and looked there for a list, that is why nothing appeared.</p>
-        <p>Two limits come from OpenChamber, not this extension: the issue detail has no comment composer for tracker items, and (in 2.8.0) the board's project picker has no scrollbar with very long project lists. Both are tracked upstream; the picker is already fixed on <code>main</code> by <a href="https://github.com/openchamber/openchamber/pull/7430" target="_blank" rel="noopener">#7430</a>.</p>
+        <p>One limit comes from OpenChamber, not this extension: the issue detail has no comment composer for tracker items in 0.3.4. OpenChamber 2.10.0 can draw one, and the reply box is planned next; the extension already implements the write for session comments.</p>
       </div>
     </div>
   </section>
@@ -301,9 +301,9 @@
         <div class="limit"><span class="lbl">Transition screens</span><p>A workflow step that demands resolution or custom fields cannot be completed here. Jira's error names the missing fields, and the issue header opens Jira to finish the step.</p></div>
         <div class="limit"><span class="lbl">Strictly bounded retries</span><p>Reads honour <code>Retry-After</code> for up to three attempts and ten seconds. Writes are never retried, so a comment or transition is not duplicated; a rate limit past that budget is reported with its reset time.</p></div>
         <div class="limit"><span class="lbl">Attachments</span><p>Inline media and attachments are shown as links to Jira. Files are not uploaded, and media that is not an attachment opens only in Jira.</p></div>
-        <div class="limit"><span class="lbl">One site at a time (on 2.8.0–2.9.1)</span><p>Several accounts are supported and switchable. From the OpenChamber release after 2.9.1 they may live on different Jira sites: the host keeps a site per account, and “Add account” asks for the new site (<a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a>). On 2.8.0–2.9.1 the tracker stores one site, so “Add account” can only add a user to the connected one (<a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>).</p></div>
+        <div class="limit"><span class="lbl">Several sites at once</span><p>Several accounts are supported and switchable, on one Jira site or several: OpenChamber keeps the site with each account, and “Add account” asks for the new site (<a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a>). The live two-site run is tracked as <a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>.</p></div>
         <div class="limit"><span class="lbl">Comment budget</span><p>Up to 100 comments are read; if the newest still exceed the response budget, the oldest are dropped.</p></div>
-        <div class="limit"><span class="lbl">Curated filters</span><p>No saved filters or raw JQL. The fixed filters are safer and cheaper (<a href="https://github.com/pgquiles/openchamber-jira/issues/8" target="_blank" rel="noopener">#8</a>).</p></div>
+        <div class="limit"><span class="lbl">Curated filters</span><p>No saved filters or raw JQL yet. OpenChamber 2.10.0 carries the saved-filter contract; it is next on the roadmap (<a href="https://github.com/pgquiles/openchamber-jira/issues/8" target="_blank" rel="noopener">#8</a>).</p></div>
       </div>
     </div>
   </section>
@@ -351,7 +351,7 @@
         <span class="eyebrow">Install</span>
         <h2>Add Jira to your<br><em>OpenChamber.</em></h2>
         <p>Download the ZIP and add it in <strong>Settings → Extensions</strong>, or clone the repository and add that folder. No build step either way. Then connect a Jira Cloud site and link your first issue.</p>
-        <p style="font-size:13px;color:#9f927f">Requires OpenChamber 2.8.0 or newer · Jira Cloud · MIT licensed</p>
+        <p style="font-size:13px;color:#9f927f">Requires OpenChamber 2.10.0 or newer · Jira Cloud · MIT licensed</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/pgquiles/openchamber-jira/releases/latest/download/openchamber-jira.zip">Download the ZIP</a>
           <a class="btn btn-ghost" href="docs.html#install">Install guide</a>

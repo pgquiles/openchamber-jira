@@ -1,6 +1,6 @@
 {
   "name": "openchamber-jira",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "description": "Jira Cloud tracker for OpenChamber",
   "license": "MIT",
@@ -8,7 +8,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.8.0"
+      "openchamber": ">=2.10.0"
     },
     "contributes": {
       "panel": {
