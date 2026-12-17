@@ -225,7 +225,10 @@ manifest change for Jira.
 - **State changes** through the issue's available transitions. The extension
   finds the transition whose destination is the requested status.
 - **Session comments** posted as valid ADF, with the session link kept as a
-  link mark.
+  link mark. On OpenChamber 2.10.x the desktop app never posts them: its
+  session origin is always local and the host refuses it
+  ([openchamber#8947](https://github.com/openchamber/openchamber/issues/8947));
+  a hosted web app on a public origin passes the check.
 
 ## Limits and known behavior
 
@@ -314,9 +317,12 @@ Ordered by what unlocks the most:
 **Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
 site with each account
 ([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653),
-[#7815](https://github.com/openchamber/openchamber/pull/7815)), so the
-extension's second-site support needs a live run from 2.10.0 rather than more
-code ([#9](https://github.com/pgquiles/openchamber-jira/issues/9)).
+[#7815](https://github.com/openchamber/openchamber/pull/7815)); the 0.3.4 run
+verified the two-site path live on 2.10.2
+([#9](https://github.com/pgquiles/openchamber-jira/issues/9)), and filed two
+host findings from that run
+([openchamber#8947](https://github.com/openchamber/openchamber/issues/8947),
+[openchamber#8948](https://github.com/openchamber/openchamber/issues/8948)).
 
 The 15-point [live verification checklist](docs/live-verification.md) was run
 against a disposable Jira Cloud site with OpenChamber 2.8.0. The 0.3.0 run
@@ -333,9 +339,11 @@ transition that requires it needs. The exact-id `/field/search` fallback covers
 the window in between and the extension's own five-minute cache.
 Results are on [#12](https://github.com/pgquiles/openchamber-jira/issues/12),
 and the checklist stays in the repository for the next release. 0.3.4 raises
-the floor to OpenChamber 2.10.0; the first run on 2.10.2, including the two-site
-checks S1–S5, is tracked as
-[#9](https://github.com/pgquiles/openchamber-jira/issues/9).
+the floor to OpenChamber 2.10.0; its run on 2.10.2 covered the two-site
+checks S1–S5 and passed them, with two upstream findings
+([openchamber#8947](https://github.com/openchamber/openchamber/issues/8947),
+[openchamber#8948](https://github.com/openchamber/openchamber/issues/8948)).
+Results are on [#9](https://github.com/pgquiles/openchamber-jira/issues/9).
 
 The website lives in `site/` and deploys to GitHub Pages from `main` through
 `.github/workflows/pages.yml`. The extension has its own CI: every pull request
