@@ -150,7 +150,7 @@ page. OpenChamber 2.10.0 lets a guest frame read its own tracker through
 manifest has no slot for a panel beside the chat: `contributes.panel` is a rail
 icon that opens a page. The design and a sketch are tracked in
 [issue #16](https://github.com/pgquiles/openchamber-jira/issues/16); it is not
-part of 0.3.4.
+implemented yet.
 
 ## Authentication and SSO
 
