@@ -32,7 +32,7 @@ Record the environment once:
 | Site | `https://<test-site>.atlassian.net` |
 | Test project | |
 | OpenChamber version | 2.8.0 (0.3.0–0.3.3); 2.10.2 (0.3.4 two-site run) |
-| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run); 0.4.0 (next run) |
+| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run); 0.4.0 (0.4.0 additions); 0.5.0 (boards and sprints) |
 | Date | |
 
 ## Checklist
@@ -161,6 +161,34 @@ OpenChamber's outbound proxy; the reply box was exercised in the app.
 Setup data on site A's OCT project, kept for future runs: one component
 ("OpenChamber live check"), one version ("0.4.0-live-check"), a due date on
 `OCT-1`, and two marker comments.
+
+## 2026-12-17 run: boards and sprints (#7)
+
+Extension main (`cb12556` + the discovery fix `50e3f5e`), same two disposable
+sites. Provider-level through the loopback harness; 5/5:
+
+- Site A's scrum board listed as `board-4` with `kind: 'board'` and its project
+  as parent; a board scope returned the board's 8 issues through its own saved
+  filter; `states.list` on the board answered its project's statuses.
+- A sprint scope returned its member issue (`sprint-5` → `OCT-3`).
+- Site B's kanban board listed with no sprints (its sprint query is skipped,
+  not fatal) and its projects intact.
+
+Two live findings, both handled:
+
+- **The sprint container is not offered on site A**: its only sprint is
+  `future`, and Jira Cloud exposes no sprint-activation endpoint to this
+  token, so it cannot be made active from the harness. Active-only is the
+  design; the *scope* was verified by calling it directly.
+- **The Sprint and Story point estimate schema ids differ from what 0.4.0
+  matched** (`gh-sprint`, `jsw-story-points`; the estimate absent from the
+  `/field` catalog, next to a plain-float "Story Points" decoy). Fixed with
+  schema-prefix matching and a `/field/search` fallback (PR #50); the search
+  text is a hint, the schema decides.
+- Sprint membership set through the Sprint custom field takes a while to reach
+  Jira's sprint index: a scope read seconds after the write answered empty,
+  and the same read minutes later answered with the issue. Not a defect; worth
+  knowing when re-testing.
 
 ## Last run
 
