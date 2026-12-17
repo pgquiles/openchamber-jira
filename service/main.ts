@@ -6,8 +6,10 @@ import http from 'node:http';
 
 import {
   TRACKER_PROVIDER_ERROR_MESSAGE_MAX,
+  TRACKER_PROVIDER_HEALTH_REASON_MAX,
   TRACKER_PROVIDER_PATH,
   TrackerOutboundError,
+  isTrackerProviderWriteMethod,
   readTrackerProviderRequest,
   type SourceControlJsonObject,
   type SourceControlOutboundResponse,
@@ -53,6 +55,16 @@ if (!port || !serviceToken) {
 type Handlers = {
   [M in TrackerProviderMethod]: (call: Call, input: TrackerProviderInputs[M]) => Promise<TrackerProviderDataByMethod[M]>;
 };
+
+/**
+ * A permission, scope or policy refusal of a write, per account, waiting to be
+ * reported. The tracker contract carries `health` beside an answer's `data`,
+ * never beside an error, so a refused write can only mark the account and let
+ * the next successful read carry the note. Jira publishes no expiry for a
+ * personal API token, so this is about permission — not expiry (#3).
+ */
+const healthNotes = new Map<string, string>();
+const healthKey = (call: Call, account: string): string => `${call.instance}\n${account}`;
 
 const handlers: Handlers = {
   'auth.probe': async (call) => {
@@ -352,11 +364,20 @@ const answer = async <M extends TrackerProviderMethod>(
   method: M,
   call: Call,
   input: SourceControlJsonObject,
+  account: string | null,
 ): Promise<TrackerProviderResult> => {
   try {
     // SAFETY: OpenChamber checked `input` for `method`; its shape is `TrackerProviderInputs[M]`.
     const data = await handlers[method](call, input as TrackerProviderInputs[M]);
-    return { ok: true, data };
+    if (account === null) return { ok: true, data };
+    if (method === 'auth.verify' || isTrackerProviderWriteMethod(method)) {
+      // A connect or a successful write proves the earlier refusal is gone.
+      healthNotes.delete(healthKey(call, account));
+      return { ok: true, data, health: { state: 'ok' } };
+    }
+    const note = healthNotes.get(healthKey(call, account));
+    if (note === undefined) return { ok: true, data };
+    return { ok: true, data, health: { state: 'needs-attention', reason: note } };
   } catch (error) {
     let failure = error instanceof Error ? error : new Error(String(error));
     if (failure instanceof CallError && failure.fields.length > 0) {
@@ -371,6 +392,18 @@ const answer = async <M extends TrackerProviderMethod>(
           code: failure.code,
         });
       }
+    }
+    if (
+      account !== null && failure instanceof CallError && failure.status === 403
+      && isTrackerProviderWriteMethod(method)
+    ) {
+      // The board keeps offering writes this account cannot make; say so on
+      // the card until a connect or a write succeeds. A read refused for one
+      // project does not mark the account.
+      healthNotes.set(
+        healthKey(call, account),
+        truncate(failure.message, TRACKER_PROVIDER_HEALTH_REASON_MAX) || 'Jira refused the change.',
+      );
     }
     return { ok: false, error: failureOf(failure) };
   }
@@ -422,6 +455,7 @@ const server = http.createServer((req, res) => {
       request.method,
       { instance: request.session.instance, handle: request.session.handle },
       request.input,
+      request.session.account?.id ?? null,
     ));
   }).catch(() => send(res, 500, { error: 'could not read the request' }));
 });
