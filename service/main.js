@@ -964,10 +964,20 @@ var buildJql = (input, priorityNames) => {
       throw new Error("A saved filter id is a number.");
     conditions.push(`filter = "${input.savedFilter}"`);
   }
+  if (input.boardFilter !== undefined && input.boardFilter !== null) {
+    if (!/^\d+$/.test(input.boardFilter))
+      throw new Error("A board filter id is a number.");
+    conditions.push(`filter = "${input.boardFilter}"`);
+  }
   if (input.containerId !== null) {
-    if (!PROJECT_KEY.test(input.containerId))
-      throw new Error(`"${input.containerId}" is not a Jira project key`);
-    conditions.push(`project = "${escapeJqlString(input.containerId)}"`);
+    const sprint = /^sprint-(\d+)$/.exec(input.containerId);
+    if (sprint) {
+      conditions.push(`sprint = ${sprint[1]}`);
+    } else if (!PROJECT_KEY.test(input.containerId)) {
+      throw new Error(`"${input.containerId}" is not a Jira project key, sprint, or board.`);
+    } else {
+      conditions.push(`project = "${escapeJqlString(input.containerId)}"`);
+    }
   }
   const state = stateCondition(input.state);
   if (state)
@@ -1105,6 +1115,137 @@ var orNull = async (request) => {
 };
 var seg = encodeURIComponent;
 var textOf = (value) => typeof value === "string" && value !== "" ? value : null;
+
+// service/jira-agile.ts
+var AGILE_PAGE_MAX = 50;
+var AGILE_FETCH_BATCH = 5;
+var boardOf = (value) => {
+  if (!value || typeof value !== "object")
+    return null;
+  const board = value;
+  const id = board.id === undefined || board.id === null ? null : String(board.id).trim();
+  const name = typeof board.name === "string" && board.name.trim() !== "" ? board.name.trim() : null;
+  if (id === null || id === "" || name === null)
+    return null;
+  const location = board.location && typeof board.location === "object" ? board.location : null;
+  return {
+    id,
+    name,
+    type: typeof board.type === "string" ? board.type : "",
+    projectKey: typeof location?.projectKey === "string" && location.projectKey !== "" ? location.projectKey : null,
+    projectName: typeof location?.projectName === "string" && location.projectName !== "" ? location.projectName : null
+  };
+};
+var siteBoards = async (call, budget) => {
+  const boards = [];
+  let startAt = 0;
+  while (boards.length < budget) {
+    let answer;
+    try {
+      answer = await api(call, "GET", "/rest/agile/1.0/board", {
+        query: { startAt: String(startAt), maxResults: String(AGILE_PAGE_MAX) }
+      });
+    } catch (error) {
+      if (error instanceof CallError && (error.status === 401 || error.status === 403 || error.status === 404))
+        return boards;
+      throw error;
+    }
+    const values = Array.isArray(answer.values) ? answer.values : [];
+    for (const value of values) {
+      const board = boardOf(value);
+      if (board)
+        boards.push(board);
+      if (boards.length >= budget)
+        break;
+    }
+    if (values.length === 0 || answer.isLast === true)
+      break;
+    startAt += values.length;
+    if (values.length < AGILE_PAGE_MAX)
+      break;
+  }
+  return boards;
+};
+var isSprintless = (board) => board.type === "simple" || board.type === "kanban";
+var boardSprints = async (call, board) => {
+  if (isSprintless(board))
+    return [];
+  let answer;
+  try {
+    answer = await api(call, "GET", `/rest/agile/1.0/board/${seg(board.id)}/sprint`, {
+      query: { state: "active", maxResults: String(AGILE_PAGE_MAX) }
+    });
+  } catch (error) {
+    if (error instanceof CallError && (error.status === 400 || error.status === 403 || error.status === 404))
+      return [];
+    throw error;
+  }
+  const sprints = [];
+  const values = Array.isArray(answer.values) ? answer.values : [];
+  for (const value of values.slice(0, AGILE_PAGE_MAX)) {
+    if (!value || typeof value !== "object")
+      continue;
+    const sprint = value;
+    const id = sprint.id === undefined || sprint.id === null ? null : String(sprint.id).trim();
+    const name = typeof sprint.name === "string" && sprint.name.trim() !== "" ? sprint.name.trim() : null;
+    if (id && id !== "" && name)
+      sprints.push({ id, name });
+    if (sprints.length >= AGILE_PAGE_MAX)
+      break;
+  }
+  return sprints;
+};
+var isBoardContainer = (id) => /^board-\d+$/.test(id);
+var isSprintContainer = (id) => /^sprint-\d+$/.test(id);
+var boardContainerOf = (boardId) => `board-${boardId}`;
+var sprintContainerOf = (sprintId) => `sprint-${sprintId}`;
+var boardIdOf = (containerId) => containerId.slice("board-".length);
+var sprintIdOf = (containerId) => containerId.slice("sprint-".length);
+var CACHE_TTL_MS = 5 * 60 * 1000;
+var boardFilterCache = new Map;
+var boardProjectCache = new Map;
+var boardFilterId = async (call, boardId) => {
+  const key = `${call.instance}
+${boardId}`;
+  const cached = boardFilterCache.get(key);
+  if (cached && cached.expiresAt > Date.now())
+    return cached.id;
+  let id = null;
+  try {
+    const config = await api(call, "GET", `/rest/agile/1.0/board/${seg(boardId)}/configuration`);
+    id = config?.filter?.id === undefined || config?.filter?.id === null ? null : String(config.filter.id).trim();
+    if (id === "")
+      id = null;
+  } catch {
+    id = null;
+  }
+  boardFilterCache.set(key, { id, expiresAt: Date.now() + CACHE_TTL_MS });
+  return id;
+};
+var boardProjectKey = async (call, boardId) => {
+  const key = `${call.instance}
+${boardId}`;
+  const cached = boardProjectCache.get(key);
+  if (cached && cached.expiresAt > Date.now())
+    return cached.key;
+  let projectKey = null;
+  try {
+    const answer = await api(call, "GET", `/rest/agile/1.0/board/${seg(boardId)}`);
+    projectKey = boardOf(answer)?.projectKey ?? null;
+  } catch {
+    projectKey = null;
+  }
+  boardProjectCache.set(key, { key: projectKey, expiresAt: Date.now() + CACHE_TTL_MS });
+  return projectKey;
+};
+var sprintBoardId = async (call, sprintId) => {
+  try {
+    const sprint = await api(call, "GET", `/rest/agile/1.0/sprint/${seg(sprintId)}`);
+    return sprint?.originBoardId === undefined || sprint?.originBoardId === null ? null : String(sprint.originBoardId);
+  } catch {
+    return null;
+  }
+};
 
 // service/jira-catalog.ts
 var PRIORITY_TTL_MS = 5 * 60 * 1000;
@@ -1415,6 +1556,15 @@ if (!port || !serviceToken) {
   console.error("OPENCHAMBER_SERVICE_PORT and OPENCHAMBER_SERVICE_TOKEN are required");
   process.exit(1);
 }
+var containerProjectKey = async (call, containerId) => {
+  if (isSprintContainer(containerId)) {
+    const boardId = await sprintBoardId(call, sprintIdOf(containerId));
+    return boardId === null ? null : await boardProjectKey(call, boardId);
+  }
+  if (isBoardContainer(containerId))
+    return boardProjectKey(call, boardIdOf(containerId));
+  return isProjectKey(containerId) ? containerId : null;
+};
 var healthNotes = new Map;
 var healthKey = (call, account) => `${call.instance}
 ${account}`;
@@ -1490,6 +1640,14 @@ var handlers = {
       ...input.query === undefined ? {} : { query: input.query },
       ...input.savedFilter === undefined || input.savedFilter === null ? {} : { savedFilter: input.savedFilter }
     };
+    if (input.containerId !== null && isBoardContainer(input.containerId)) {
+      const filterId = await boardFilterId(call, boardIdOf(input.containerId));
+      if (filterId === null) {
+        throw new CallError("This Jira board has no filter this account can read. Choose one of its sprints, or its project, instead.", 400, { code: "INVALID" });
+      }
+      filters.boardFilter = filterId;
+      filters.containerId = null;
+    }
     const jqlFor = (names) => {
       try {
         return buildJql(filters, names);
@@ -1573,10 +1731,11 @@ var handlers = {
     return { items };
   },
   "states.list": async (call, input) => {
-    if (!isProjectKey(input.containerId)) {
-      throw new CallError(`"${input.containerId}" is not a Jira project key.`, 400, { code: "INVALID" });
+    const projectKey = await containerProjectKey(call, input.containerId);
+    if (projectKey === null) {
+      throw new CallError(`"${input.containerId}" is not a Jira project key, sprint, or board.`, 400, { code: "INVALID" });
     }
-    const answer = await api(call, "GET", `/rest/api/3/project/${seg(input.containerId)}/statuses`);
+    const answer = await api(call, "GET", `/rest/api/3/project/${seg(projectKey)}/statuses`);
     const seen = new Set;
     const states = [];
     for (const group of Array.isArray(answer) ? answer : []) {
@@ -1601,9 +1760,11 @@ var handlers = {
     return { states };
   },
   "containers.list": async (call) => {
+    const CONTAINERS_MAX = 500;
+    const PROJECTS_MAX = 400;
     const containers = [];
     let startAt = 0;
-    while (containers.length < 500) {
+    while (containers.length < PROJECTS_MAX) {
       const answer = await api(call, "GET", "/rest/api/3/project/search", {
         query: { startAt: String(startAt), maxResults: "100" }
       });
@@ -1615,7 +1776,7 @@ var handlers = {
         if (!id || !name)
           continue;
         containers.push({ id: truncate(id, 1024), key, name: truncate(name, 256) });
-        if (containers.length >= 500)
+        if (containers.length >= PROJECTS_MAX)
           break;
       }
       if (values.length === 0)
@@ -1625,6 +1786,42 @@ var handlers = {
       startAt += values.length;
       if (values.length < 100)
         break;
+    }
+    if (containers.length < CONTAINERS_MAX) {
+      const boards = await siteBoards(call, CONTAINERS_MAX - containers.length);
+      for (const board of boards) {
+        if (containers.length >= CONTAINERS_MAX)
+          break;
+        const parent = board.projectKey !== null && board.projectName !== null ? { id: truncate(board.projectKey, 1024), key: board.projectKey, name: truncate(board.projectName, 256) } : null;
+        containers.push({
+          id: boardContainerOf(board.id),
+          key: null,
+          name: truncate(board.name, 256),
+          kind: "board",
+          ...parent ? { parent } : {}
+        });
+      }
+      const withSprints = boards.filter((board) => board.type !== "simple" && board.type !== "kanban");
+      for (let start = 0;start < withSprints.length && containers.length < CONTAINERS_MAX; start += AGILE_FETCH_BATCH) {
+        const batch = withSprints.slice(start, start + AGILE_FETCH_BATCH);
+        const sprintsPerBoard = await Promise.all(batch.map((board) => boardSprints(call, board)));
+        for (let index = 0;index < batch.length && containers.length < CONTAINERS_MAX; index += 1) {
+          const board = batch[index];
+          if (!board)
+            continue;
+          for (const sprint of sprintsPerBoard[index] ?? []) {
+            if (containers.length >= CONTAINERS_MAX)
+              break;
+            containers.push({
+              id: sprintContainerOf(sprint.id),
+              key: null,
+              name: truncate(sprint.name, 256),
+              kind: "sprint",
+              parent: { id: boardContainerOf(board.id), key: null, name: truncate(board.name, 256) }
+            });
+          }
+        }
+      }
     }
     return { containers };
   },

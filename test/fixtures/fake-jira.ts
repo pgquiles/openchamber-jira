@@ -44,6 +44,7 @@ export type FakeJiraIssue = {
   epicLink?: string | null;
   /** Sprint and story points, carried by the discovered custom fields. */
   sprint?: string | null;
+  sprintId?: string | null;
   storyPoints?: number | null;
   dueDate?: string | null;
   components?: string[];
@@ -56,6 +57,21 @@ export type FakeJiraRequest = {
   query: Record<string, string>;
   body: string | null;
   authorization: string | null;
+};
+
+export type FakeJiraSprint = { id: string; name: string; state: 'active' | 'future' };
+
+export type FakeJiraBoard = {
+  id: string;
+  name: string;
+  /** `simple` is a kanban board: its sprint list answers 400. */
+  type: 'scrum' | 'simple';
+  projectKey: string | null;
+  projectName: string | null;
+  /** The board's saved-filter id, as `/board/{id}/configuration` reports it;
+   * the filter's members live in the site's saved-filter list by the same id. */
+  filterId: string | null;
+  sprints: FakeJiraSprint[];
 };
 
 export type FakeJira = {
@@ -76,6 +92,8 @@ export type FakeJira = {
   setSearchOnlyFields: (fields: Array<{ id: string; name: string }> | null) => void;
   /** The account's saved filters, as `/filter/my` lists them. */
   setFilters: (filters: Array<{ id: string; name: string; keys: string[] }> | null) => void;
+  /** The site's Agile boards; null means no Jira Software (the Agile API 404s). */
+  setAgileBoards: (boards: FakeJiraBoard[] | null) => void;
   /** Replace the project list, as a site or account with less access would. */
   setProjects: (projects: Array<{ id: string; key: string; name: string }> | null) => void;
   setPageSize: (size: number) => void;
@@ -325,6 +343,9 @@ const matchesCondition = (
     return found !== undefined && found.keys.some((key) => key.toLowerCase() === issue.key.toLowerCase());
   }
 
+  const sprintEq = condition.match(/^sprint = (\d+)$/);
+  if (sprintEq) return (issue.sprintId ?? null) === sprintEq[1];
+
   const project = condition.match(/^project = "((?:[^"\\]|\\.)*)"$/);
   if (project) return issue.projectKey.toLowerCase() === unescapeJql(project[1] ?? '').toLowerCase();
 
@@ -391,6 +412,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
   let filters: Array<{ id: string; name: string; keys: string[] }> = [
     { id: '10001', name: 'My open work', keys: ['PROJ-1'] },
   ];
+  let agileBoards: FakeJiraBoard[] | null = null;
   let projects = PROJECTS;
   let pageSize = 100;
   let nextComment = 0;
@@ -559,6 +581,86 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
           name: filter.name,
           jql: 'project is not EMPTY ORDER BY updated DESC',
         })) as Json);
+        return;
+      }
+
+      // The Agile API: absent on a site without Jira Software.
+      if (url.pathname.startsWith('/rest/agile/1.0/')) {
+        if (agileBoards === null) {
+          send(404, jiraError(404, 'The Agile API is not available on this site.').body);
+          return;
+        }
+        const boardMatch = url.pathname.match(/^\/rest\/agile\/1\.0\/board(?:\/(\d+))?(?:\/(sprint|configuration))?$/);
+        if (boardMatch) {
+          const boardId = boardMatch[1] ?? null;
+          if (boardId === null) {
+            const startAt = Number(url.searchParams.get('startAt') ?? '0');
+            const maxResults = Math.min(Number(url.searchParams.get('maxResults') ?? '50'), 50);
+            const page = agileBoards.slice(startAt, startAt + maxResults);
+            send(200, {
+              maxResults, startAt, total: agileBoards.length,
+              isLast: startAt + page.length >= agileBoards.length,
+              values: page.map((board) => ({
+                id: Number(board.id), name: board.name, type: board.type,
+                location: board.projectKey
+                  ? { projectId: 10000, projectKey: board.projectKey, projectName: board.projectName, displayName: `${board.projectName} (${board.projectKey})`, name: board.projectName, projectTypeKey: 'software' }
+                  : null,
+                isPrivate: false,
+              })),
+            } as Json);
+            return;
+          }
+          const board = agileBoards.find((entry) => entry.id === boardId);
+          if (!board) {
+            send(404, jiraError(404, `Board ${boardId} does not exist or you do not have permission to see it.`).body);
+            return;
+          }
+          const sub = boardMatch[2] ?? null;
+          if (sub === 'sprint') {
+            if (board.type === 'simple') {
+              send(400, jiraError(400, 'This board does not support sprints.').body);
+              return;
+            }
+            const states = (url.searchParams.get('state') ?? '').split(',').map((value) => value.trim());
+            const wanted = board.sprints.filter((sprint) => states.length === 0 || states.includes(sprint.state));
+            const startAt = Number(url.searchParams.get('startAt') ?? '0');
+            const maxResults = Math.min(Number(url.searchParams.get('maxResults') ?? '50'), 50);
+            const page = wanted.slice(startAt, startAt + maxResults);
+            send(200, {
+              maxResults, startAt, total: wanted.length,
+              isLast: startAt + page.length >= wanted.length,
+              values: page.map((sprint) => ({ id: Number(sprint.id), name: sprint.name, state: sprint.state })),
+            } as Json);
+            return;
+          }
+          if (sub === 'configuration') {
+            send(200, { filter: board.filterId ? { id: board.filterId } : null } as Json);
+            return;
+          }
+          send(200, {
+            id: Number(board.id), name: board.name, type: board.type,
+            location: board.projectKey
+              ? { projectId: 10000, projectKey: board.projectKey, projectName: board.projectName, name: board.projectName }
+              : null,
+          } as Json);
+          return;
+        }
+        const sprintMatch = url.pathname.match(/^\/rest\/agile\/1\.0\/sprint\/(\d+)$/);
+        if (sprintMatch) {
+          const found = agileBoards.flatMap((board) => board.sprints
+            .filter((sprint) => sprint.id === sprintMatch[1])
+            .map((sprint) => ({ sprint, board })));
+          if (found.length === 0) {
+            send(404, jiraError(404, `Sprint ${sprintMatch[1]} does not exist or you do not have permission to see it.`).body);
+            return;
+          }
+          send(200, {
+            id: Number(found[0].sprint.id), name: found[0].sprint.name, state: found[0].sprint.state,
+            originBoardId: Number(found[0].board.id),
+          } as Json);
+          return;
+        }
+        send(404, jiraError(404, 'No such Agile endpoint.').body);
         return;
       }
 
@@ -769,6 +871,7 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
       failNextFieldSearch: (status, message) => { fieldSearchFailure = { status, message }; },
       setSearchOnlyFields: (next) => { searchOnlyFields = next ?? []; },
       setFilters: (next) => { filters = next ?? []; },
+      setAgileBoards: (next) => { agileBoards = next; },
       setProjects: (next) => { projects = next ?? PROJECTS; },
       setPageSize: (size) => { pageSize = Math.max(1, size); },
       close: () => new Promise((done) => { server.close(() => done()); }),
