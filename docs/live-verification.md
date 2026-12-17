@@ -31,8 +31,8 @@ Record the environment once:
 | Jira deployment | Jira Cloud, free plan |
 | Site | `https://<test-site>.atlassian.net` |
 | Test project | |
-| OpenChamber version | 2.8.0 (0.3.0–0.3.3); 2.10.2 (next run) |
-| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run) |
+| OpenChamber version | 2.8.0 (0.3.0–0.3.3); 2.10.2 (0.3.4 two-site run) |
+| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run); 0.4.0 (next run) |
 | Date | |
 
 ## Checklist
@@ -135,6 +135,20 @@ own title. Evidence on
   not-connected signal. Verified with a process watch that a stale render makes
   no connection to the site and wakes no service; the server refuses the read.
   Not a cross-site leak.
+
+## 0.4.0 additions for the next run
+
+- [ ] **Saved filters (#8)** — the account's saved filters appear in the
+      picker's filter menu; choosing one scopes the list and the fixed filters
+      apply on top; a filter on one site never reads the other.
+- [ ] **Item rows (#6)** — sprint, story points, due date, components and fix
+      version show on an issue, in the board list and the detail alike; an
+      issue without them shows no rows, not empty ones.
+- [ ] **Reply box (#40)** — a comment typed in the issue detail posts to Jira
+      and reads back.
+- [ ] **Account health (#3)** — a write refused for permission shows
+      *needs attention* on the account card with Jira's reason; a reconnect or
+      a successful write clears it.
 
 ## Last run
 
