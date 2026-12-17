@@ -44,13 +44,15 @@
           "children": true,
           "labels": true,
           "priority": true,
+          "fields": true,
           "filters": {
             "people": true,
             "priority": true,
             "saved": true
           },
           "projectMapping": true,
-          "sessionComments": true
+          "sessionComments": true,
+          "comments": true
         },
         "stateFilters": [
           "open",

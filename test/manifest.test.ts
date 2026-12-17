@@ -17,8 +17,10 @@ describe('the tracker manifest', () => {
       children: true,
       labels: true,
       priority: true,
+      fields: true,
       projectMapping: true,
       sessionComments: true,
+      comments: true,
       filters: { people: true, priority: true, saved: true },
     });
   });

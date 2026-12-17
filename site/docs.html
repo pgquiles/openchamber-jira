@@ -198,7 +198,7 @@
           <tbody>
             <tr><td>Issues board</td><td><span class="kbd">Ctrl</span>+<span class="kbd">K</span>, then <span class="kbd">B</span> (<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span> on macOS), or the Command Palette → <strong>Show or hide issues and PRs</strong></td><td>Choose <strong>Jira</strong> in the source menu. The board opens on the repository tab when the project is a Git repository; the Jira tab is beside it. It remembers your choice.</td></tr>
             <tr><td>Composer</td><td>The <strong>+</strong> (Add attachment) button at the bottom-left of the composer → <strong>Link Jira Issue</strong></td><td>The Jira picker. The <span class="kbd">@</span> menu is OpenChamber's file mention picker; it does not list Jira issues.</td></tr>
-            <tr><td>Issue detail</td><td>Select an issue on the board, or open a Jira issue URL</td><td>Description, comments (read-only), parent and children, and the state menu in the header, in the Tracker panel or tab.</td></tr>
+            <tr><td>Issue detail</td><td>Select an issue on the board, or open a Jira issue URL</td><td>Description, comments with a reply box, item rows, parent and children, and the state menu in the header, in the Tracker panel or tab.</td></tr>
             <tr><td>Settings</td><td><strong>Settings → Integrations → Extension accounts → Jira</strong></td><td>Connect the site, map projects, and enable session comments. It is not the issue list.</td></tr>
           </tbody>
         </table>
@@ -209,7 +209,7 @@
         </div>
         <h3>Status and comments</h3>
         <p>Open the issue from the issues board. The composer picker's preview is for choosing an issue and stays read-only; the board's detail (side preview or issue tab) has the state menu. Click the state pill in the header to move the issue. The extension reads the issue first and then resolves its available transition, sending only the destination: a move to the status the issue already has answers the issue without a transition, and an issue that is gone or not visible refuses the move with Jira's 404 instead of an empty answer. A transition screen that needs fields fails with Jira's own 400 error, which names the missing fields (a custom field by display name and id; see <a href="#states">States and transitions</a>).</p>
-        <p>Comments are shown but not writable in 0.3.4. In this extension the tracker contract's <code>comments.create</code> is used only by the optional session comments, which post a summary when a session starts, finishes, or fails. OpenChamber 2.10.0 draws a reply box for an extension that declares <code>capabilities.comments</code> (<a href="https://github.com/openchamber/openchamber/issues/7641" target="_blank" rel="noopener">openchamber#7641</a>), and the extension already implements the write; this release does not declare the capability, and the reply box is planned next.</p>
+        <p>Comments can be written from the detail view: the reply box converts the Markdown to ADF and posts it to Jira, and needs the <strong>Add comments</strong> permission on the issue's project. The same write also serves the optional session comments, which post a summary when a session starts, finishes, or fails.</p>
       </section>
 
       <section id="find-link">
@@ -235,7 +235,7 @@
         <p>The issue panel shows the summary, status, assignee, priority, project, and labels, plus:</p>
         <ul>
           <li><strong>Description</strong> — converted from Atlassian Document Format to Markdown. Paragraphs, headings, lists, code blocks, tables, links, mentions, inline cards, media and attachments as links, panel tones, expando titles, and status lozenges are handled. An ADF node the converter does not know appears as <code>[nodeType]</code> instead of disappearing.</li>
-          <li><strong>Comments</strong> — up to 100, read-only in the detail view (see <a href="#comments">Comments</a>). With the newest kept if the response budget is exceeded; when even those do not fit, the oldest comments are dropped.</li>
+          <li><strong>Comments</strong> — up to 100 in the detail view, with a reply box (see <a href="#comments">Comments</a>). The newest are kept if the response budget is exceeded; when even those do not fit, the oldest are dropped.</li>
           <li><strong>Parent and children</strong> — native sub-tasks and parent, team-managed epic children, and company-managed Epic Link children. The Epic Link field is discovered by its custom-field schema, so localized field names still work.</li>
           <li><strong>Done / total</strong> — a count for the child issues Jira returns, with a marker when Jira truncates the list.</li>
         </ul>
@@ -264,7 +264,7 @@
 
       <section id="comments">
         <h2><span class="h-num">10</span>Comments</h2>
-        <p>The detail view shows an issue's comments read-only in 0.3.4. OpenChamber 2.10.0 draws a reply box for extensions that declare <code>capabilities.comments</code> (<a href="https://github.com/openchamber/openchamber/issues/7641" target="_blank" rel="noopener">openchamber#7641</a>); this release does not declare it, and the reply box is planned next.</p>
+        <p>The detail view shows an issue's comments and a reply box: the Markdown is converted to ADF and posted to Jira. You need the <strong>Add comments</strong> permission on the issue's project.</p>
         <p>Session comments are posted as valid Atlassian Document Format, with the session link kept as a link mark. You need the <strong>Add comments</strong> permission on the issue's project. On OpenChamber 2.10.x the desktop app never posts them (its session origin is always local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>); a hosted web app on a public origin passes the check.</p>
         <p>This is the only write besides a state change. The extension does not edit descriptions, delete comments, attach files, or change assignees.</p>
       </section>
@@ -291,7 +291,7 @@
             <tr><td>404 on an issue or project</td><td>The issue or project moved or was deleted, or this account cannot see it. Check the key in Jira and the account's project access.</td></tr>
             <tr><td>Empty picker</td><td>The default view is <strong>open issues you can see</strong>. Check the state filter, project access, and that the Jira account is the one you expect. Choose <strong>Assigned to me</strong> to narrow it.</td></tr>
             <tr><td>Connected, but no issues show</td><td>Open the issues board (<span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span>) and choose the <strong>Jira</strong> tab, or use <strong>+ → Link Jira Issue</strong> in the composer. Settings shows only the connection and mapping. Typing <span class="kbd">@</span> opens file mentions, not Jira.</td></tr>
-            <tr><td>No comment box in the issue detail</td><td>Expected in 0.3.4: comments are shown read-only. OpenChamber 2.10.0 draws a reply box for an extension that declares <code>capabilities.comments</code>; this release does not declare it, and the reply box is planned next.</td></tr>
+            <tr><td>No reply box in the issue detail</td><td>The reply box needs OpenChamber 2.10.0 or newer and the <strong>Add comments</strong> permission; a failed reply shows Jira's own message.</td></tr>
             <tr><td>Can't change status in the composer picker's preview</td><td>Expected: the composer preview is for choosing an issue and is read-only. Open the issue from the issues board; its detail has the state menu.</td></tr>
             <tr><td>Issue missing from search</td><td>Search is scoped to the selected project/state filters. Try <strong>All states</strong> and <strong>Anyone</strong>, and confirm the issue is visible to the same account in Jira.</td></tr>
             <tr><td>429</td><td>Jira rate-limited the site. Reads wait for <code>Retry-After</code> (3 attempts, 10 s total); writes are not retried, and the error names the reset time when the wait is too long.</td></tr>
@@ -330,11 +330,11 @@
             <tr><td>Workflow screens</td><td>Transitions that demand fields cannot be completed here; Jira's 400 names them (custom fields by display name and id) and the issue header opens Jira.</td><td>—</td></tr>
             <tr><td>Rate limits</td><td>Reads retry 429 and 503 with <code>Retry-After</code> (3 attempts, 10 s total). Writes are not retried, so nothing is duplicated; a wait past the budget fails with the reset time.</td><td>—</td></tr>
             <tr><td>Rich content</td><td>Media and attachments become links; panels and expandos keep their tone or title; status lozenges render bold. Media that is not an attachment opens only in Jira.</td><td>—</td></tr>
-            <tr><td>Custom fields</td><td>Sprint, story points, and due date are not in the preview yet; OpenChamber 2.9.0 can draw up to 20 item field rows.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/6" target="_blank" rel="noopener">#6</a></td></tr>
+            <tr><td>Custom fields</td><td>Sprint, story points, due date, components and fix version show as item rows, in the board list and the detail alike. Sprint and story points are discovered by schema, so localized names still work; a field the site or issue does not have is left out.</td><td>—</td></tr>
             <tr><td>Containers</td><td>Projects only; no boards or sprints yet. OpenChamber 2.9.0 nests board and sprint scopes.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/7" target="_blank" rel="noopener">#7</a></td></tr>
             <tr><td>Filters</td><td>Fixed people/state/priority filters plus the account's Jira saved filters as a scope; no raw JQL. The saved filter's JQL stays in Jira and is evaluated under the account's own permissions.</td><td>—</td></tr>
             <tr><td>Accounts</td><td>Several accounts are supported and switchable, on one site or several: 2.10.0 keeps the site with each account.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>, <a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a></td></tr>
-            <tr><td>Issue comments</td><td>Read-only in the detail view in 0.3.4; the extension writes session comments only. OpenChamber 2.10.0 can draw an item reply box.</td><td><a href="https://github.com/openchamber/openchamber/issues/7641" target="_blank" rel="noopener">openchamber#7641</a></td></tr>
+            <tr><td>Issue comments</td><td>The reply box posts Markdown as ADF; session comments use the same write. Session comments never post from the OpenChamber desktop app (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</td><td>—</td></tr>
           </tbody>
         </table>
       </section>

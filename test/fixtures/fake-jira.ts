@@ -42,6 +42,12 @@ export type FakeJiraIssue = {
   comments: FakeJiraComment[];
   issueType?: 'Epic' | 'Task';
   epicLink?: string | null;
+  /** Sprint and story points, carried by the discovered custom fields. */
+  sprint?: string | null;
+  storyPoints?: number | null;
+  dueDate?: string | null;
+  components?: string[];
+  fixVersions?: string[];
 };
 
 export type FakeJiraRequest = {
@@ -128,6 +134,7 @@ const createIssues = (): FakeJiraIssue[] => [
     id: '10001', key: 'PROJ-1', projectKey: 'PROJ', summary: 'Login fails on Safari',
     statusId: '3', priorityId: '1', labels: ['bug', 'frontend'], assigneeId: 'acc-1', creatorId: 'acc-2',
     updated: '2026-11-20T09:12:00.000+0000',
+    sprint: 'Sprint 4', storyPoints: 3, dueDate: '2026-12-24', components: ['UI', 'Auth'], fixVersions: ['1.2.0'],
     description: {
       type: 'doc',
       version: 1,
@@ -453,6 +460,10 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
         description: issue.description as Json,
         issuetype: issueTypeJson(issue),
         ...(issue.epicLink ? { customfield_10014: issue.epicLink } : {}),
+        ...(issue.sprint ? { customfield_10020: [{ id: '1', name: issue.sprint }], customfield_10021: issue.storyPoints ?? null } : {}),
+        ...(issue.dueDate ? { duedate: issue.dueDate } : {}),
+        ...(issue.components && issue.components.length > 0 ? { components: issue.components.map((name) => ({ name })) } : {}),
+        ...(issue.fixVersions && issue.fixVersions.length > 0 ? { fixVersions: issue.fixVersions.map((name) => ({ name })) } : {}),
         ...(parent ? { parent: issueStub(parent) } : {}),
         ...(subtasks.length > 0 ? { subtasks } : {}),
       },
@@ -570,6 +581,16 @@ export const startFakeJira = ({ token = 'jira-token', email = 'mona@example.com'
             id: 'customfield_10046',
             name: 'Gate check',
             schema: { type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textfield' },
+          },
+          {
+            id: 'customfield_10020',
+            name: 'Sprint',
+            schema: { type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-sprint-field' },
+          },
+          {
+            id: 'customfield_10021',
+            name: 'Story point estimate',
+            schema: { type: 'number', custom: 'com.pyxis.greenhopper.jira:gh-estimate-field' },
           },
         ] as unknown as Json);
         return;
