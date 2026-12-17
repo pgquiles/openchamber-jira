@@ -485,8 +485,10 @@ describe('items.updateState', () => {
     expect(refused.ok === false && refused.error.message)
       .toBe('Jira answered 400: Gate check (customfield_10046): Gate check is required.');
     // #34: the exact-id search runs even when the catalog knows the field, so
-    // a rename is picked up; here it misses and the catalog name stands.
-    expect(fieldSearches(jira).map((request) => request.query.query)).toEqual(['customfield_10046']);
+    // a rename is picked up; here it misses and the catalog name stands. The
+    // discovery hints (Sprint, Story point) are not id lookups.
+    expect(fieldSearches(jira).map((request) => request.query.query).filter((query) => query.startsWith('customfield')))
+      .toEqual(['customfield_10046']);
   });
 
   test('names a required field that the field catalog omits', async () => {

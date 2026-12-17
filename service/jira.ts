@@ -133,12 +133,16 @@ export const epicLinkFieldId = (fields: unknown): string | null => {
 };
 
 /** Find a custom field by its schema id, which is stable where display names
- * are localized (#6: Sprint and Story point estimate). Name is never used:
- * a schema the site does not report means the row is simply absent. */
-export const schemaCustomFieldId = (fields: unknown, schemaCustom: string): string | null => {
+ * are localized (#6: Sprint and Story point estimate). Schema ids vary a
+ * little across Jira generations (`gh-sprint`, `gh-sprint-field`), so the
+ * match is by prefix. Name is never used: a schema the site does not report
+ * means the row is simply absent. */
+export const schemaCustomFieldId = (fields: unknown, schemaPrefix: string): string | null => {
   if (!Array.isArray(fields)) return null;
   const found = (fields as JiraField[]).find((field) => (
-    typeof field?.id === 'string' && field.schema?.custom === schemaCustom
+    typeof field?.id === 'string'
+    && typeof field.schema?.custom === 'string'
+    && field.schema.custom.startsWith(schemaPrefix)
   ));
   return found ? found.id as string : null;
 };

@@ -830,10 +830,10 @@ var epicLinkFieldId = (fields) => {
   const byName = typed.find((field) => typeof field?.id === "string" && typeof field?.name === "string" && field.name.trim().toLowerCase() === "epic link" && /^customfield_\d+$/.test(field.id));
   return byName ? byName.id : null;
 };
-var schemaCustomFieldId = (fields, schemaCustom) => {
+var schemaCustomFieldId = (fields, schemaPrefix) => {
   if (!Array.isArray(fields))
     return null;
-  const found = fields.find((field) => typeof field?.id === "string" && field.schema?.custom === schemaCustom);
+  const found = fields.find((field) => typeof field?.id === "string" && typeof field.schema?.custom === "string" && field.schema.custom.startsWith(schemaPrefix));
   return found ? found.id : null;
 };
 var CUSTOM_FIELD = /^customfield_\d+$/;
@@ -1405,11 +1405,33 @@ var siteCustomFields = async (call) => {
     const fields = await api(call, "GET", "/rest/api/3/field");
     ids = {
       epicLink: epicLinkFieldId(fields),
-      sprint: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-sprint-field"),
-      estimate: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-estimate-field")
+      sprint: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-sprint"),
+      estimate: schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:jsw-story-points") ?? schemaCustomFieldId(fields, "com.pyxis.greenhopper.jira:gh-estimate")
     };
   } catch {
     ids = { epicLink: null, sprint: null, estimate: null };
+  }
+  if (ids.sprint === null || ids.estimate === null) {
+    const searchFor = async (hint) => {
+      try {
+        const answer = await api(call, "GET", "/rest/api/3/field/search", { query: { query: hint } });
+        if (Array.isArray(answer))
+          return answer;
+        if (answer && typeof answer === "object" && Array.isArray(answer.values)) {
+          return answer.values;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+    if (ids.sprint === null) {
+      ids.sprint = schemaCustomFieldId(await searchFor("Sprint"), "com.pyxis.greenhopper.jira:gh-sprint");
+    }
+    if (ids.estimate === null) {
+      const searched = await searchFor("Story point");
+      ids.estimate = schemaCustomFieldId(searched, "com.pyxis.greenhopper.jira:jsw-story-points") ?? schemaCustomFieldId(searched, "com.pyxis.greenhopper.jira:gh-estimate");
+    }
   }
   const found = ids.epicLink !== null || ids.sprint !== null || ids.estimate !== null;
   customFieldsCache.set(call.instance, {
