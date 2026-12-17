@@ -96,6 +96,46 @@ that described the old previews.
   gap.
 - Keep the checklist in the repository so the next release can repeat it.
 
+## 2026-12-17 run: 0.3.4 on OpenChamber 2.10.2, two sites
+
+Environment: OpenChamber 2.10.2 (Linux desktop), extension 0.3.4 (`bac4f43`),
+two disposable Jira Cloud sites with one account each (kept anonymous here),
+one OpenChamber profile. The full 15-point checklist was not repeated; this run
+covered the two-site checks S1–S5 plus a provider-level harness against both
+real sites.
+
+**Provider half** — a loopback harness that plays OpenChamber's part (outbound
+proxy keyed by handle, `POST /tracker` provider calls), one account per site,
+against the real sites: **16/16**. Per site: `auth.probe`, `auth.verify`,
+`containers.list`, `states.list`, `items.list`, `items.get`, `comments.create`;
+across sites: comment isolation, and the same key `OCT-1` answering each site's
+own title. Evidence on
+[#9](https://github.com/pgquiles/openchamber-jira/issues/9).
+
+**Host half (S1–S5):**
+
+| # | Check | Result |
+| --- | --- | --- |
+| S1 | Add a second site | Pass — **Add account** asked for the site, prefilled with the active account's. |
+| S2 | Two accounts at once | Pass — both listed and switchable; neither replaced the other. |
+| S3 | Isolation | Pass — `OCT-1` under each account showed that site's own title and only its own marker comment. |
+| S4 | Links and session comments | Link half pass — with site B active, site A's link opened site A's item. Session-comment half blocked upstream on desktop: [openchamber#8947](https://github.com/openchamber/openchamber/issues/8947); the write path itself is verified by the harness above. |
+| S5 | Disconnect one | Pass — the surviving site kept working; the disconnected site's link refused with `INSTANCE_NOT_CONNECTED` at the API and never resolved against the survivor. |
+
+**Findings filed upstream during the run:**
+
+- [openchamber#8947](https://github.com/openchamber/openchamber/issues/8947) —
+  session comments never post from the desktop app: the Electron session origin
+  is always loopback or empty, `isPublicSessionOrigin` refuses it, and the skip
+  is silent (so the `started` record is never written and `completed` is
+  skipped as `not-started`).
+- [openchamber#8948](https://github.com/openchamber/openchamber/issues/8948) —
+  a resolved link chip keeps serving the item's full stale context after its
+  account is disconnected, in the same chat and in new chats, with no
+  not-connected signal. Verified with a process watch that a stale render makes
+  no connection to the site and wakes no service; the server refuses the read.
+  Not a cross-site leak.
+
 ## Last run
 
 2026-11-26, OpenChamber 2.8.0 against a disposable Jira Cloud site (folder
@@ -103,11 +143,6 @@ install). The test data was one team-managed software project and one
 company-managed project for the screen-gated transition. Full evidence is on
 [#12](https://github.com/pgquiles/openchamber-jira/issues/12); the four
 captures live in `site/assets/screenshots/`.
-
-**Next run:** 0.3.4 on OpenChamber 2.10.2, covering checks 1–15 and the
-two-site checks S1–S5. Tracked as
-[#9](https://github.com/pgquiles/openchamber-jira/issues/9); record the result
-here when it completes.
 
 The 0.3.0 run recorded checks 1–15. After
 [#26](https://github.com/pgquiles/openchamber-jira/issues/26), the 0.3.1 build
