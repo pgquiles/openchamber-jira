@@ -237,6 +237,10 @@ manifest change for Jira.
   session origin is always local and the host refuses it
   ([openchamber#8947](https://github.com/openchamber/openchamber/issues/8947));
   a hosted web app on a public origin passes the check.
+- **Account health**: a write Jira refuses for permission — a missing scope, a
+  policy, a lost role — marks the account card **needs attention** with Jira's
+  own reason, until a connect or a write succeeds again. Jira publishes no
+  expiry for a personal API token, so expiry cannot be warned about.
 
 ## Limits and known behavior
 
@@ -305,12 +309,7 @@ Ordered by what unlocks the most:
    active sprints as containers, with projects still working on a site without
    Jira Software ([#7](https://github.com/pgquiles/openchamber-jira/issues/7)).
    OpenChamber 2.9.0 nests container `kind` and `parent`.
-5. **Token health** — a `needs-attention` reason on the account, covering
-   missing scopes, organization policy, and lost project access
-   ([#3](https://github.com/pgquiles/openchamber-jira/issues/3)). OpenChamber
-   2.10.0 shows the provider's `health`; Jira still publishes no expiry for a
-   personal API token.
-6. **Jira rail panel** — assigned issues, filters, and one selected issue in
+5. **Jira rail panel** — assigned issues, filters, and one selected issue in
    the right rail, with the board a click away
    ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
    2.10.0 gives a guest frame `host.tracker` reads, but the manifest has no slot

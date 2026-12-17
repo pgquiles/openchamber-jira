@@ -219,10 +219,12 @@ var TRACKER_PROVIDER_METHODS = [
   "filters.list",
   "comments.create"
 ];
+var TRACKER_PROVIDER_WRITE_METHODS = ["items.updateState", "comments.create"];
 var TRACKER_PROVIDER_ERROR_MESSAGE_MAX = 2000;
 var TRACKER_PROVIDER_IDLE_MS = 10 * 60000;
 var TRACKER_OUTBOUND_PATH = "/tracker/outbound";
 var TRACKER_OUTBOUND_TIMEOUT_MS = 20000;
+var isTrackerProviderWriteMethod = (method) => TRACKER_PROVIDER_WRITE_METHODS.some((write) => write === method);
 var isTrackerProviderMethod = (value) => TRACKER_PROVIDER_METHODS.some((method) => method === value);
 var readTrackerProviderRequest = (body) => {
   let wire;
@@ -281,6 +283,8 @@ var createTrackerOutbound = ({ env }) => {
   };
 };
 var QUOTA_PROVIDER_IDLE_MS = 10 * 60000;
+// node_modules/@openchamber/sdk/dist/tracker-provider-health.js
+var TRACKER_PROVIDER_HEALTH_REASON_MAX = 256;
 // node_modules/@openchamber/sdk/dist/service-surface.js
 var SURFACE_CONTROLLERS = ["none", "agent", "user"];
 var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
@@ -1353,6 +1357,9 @@ if (!port || !serviceToken) {
   console.error("OPENCHAMBER_SERVICE_PORT and OPENCHAMBER_SERVICE_TOKEN are required");
   process.exit(1);
 }
+var healthNotes = new Map;
+var healthKey = (call, account) => `${call.instance}
+${account}`;
 var handlers = {
   "auth.probe": async (call) => {
     let response;
@@ -1600,10 +1607,19 @@ var failureOf = (error) => {
   }
   return failure;
 };
-var answer = async (method, call, input) => {
+var answer = async (method, call, input, account) => {
   try {
     const data = await handlers[method](call, input);
-    return { ok: true, data };
+    if (account === null)
+      return { ok: true, data };
+    if (method === "auth.verify" || isTrackerProviderWriteMethod(method)) {
+      healthNotes.delete(healthKey(call, account));
+      return { ok: true, data, health: { state: "ok" } };
+    }
+    const note = healthNotes.get(healthKey(call, account));
+    if (note === undefined)
+      return { ok: true, data };
+    return { ok: true, data, health: { state: "needs-attention", reason: note } };
   } catch (error) {
     let failure = error instanceof Error ? error : new Error(String(error));
     if (failure instanceof CallError && failure.fields.length > 0) {
@@ -1615,6 +1631,9 @@ var answer = async (method, call, input) => {
           code: failure.code
         });
       }
+    }
+    if (account !== null && failure instanceof CallError && failure.status === 403 && isTrackerProviderWriteMethod(method)) {
+      healthNotes.set(healthKey(call, account), truncate(failure.message, TRACKER_PROVIDER_HEALTH_REASON_MAX) || "Jira refused the change.");
     }
     return { ok: false, error: failureOf(failure) };
   }
@@ -1655,7 +1674,7 @@ var server = http.createServer((req, res) => {
       send(res, 200, { ok: true, data: { account: null } });
       return;
     }
-    send(res, 200, await answer(request.method, { instance: request.session.instance, handle: request.session.handle }, request.input));
+    send(res, 200, await answer(request.method, { instance: request.session.instance, handle: request.session.handle }, request.input, request.session.account?.id ?? null));
   }).catch(() => send(res, 500, { error: "could not read the request" }));
 });
 server.listen(port, "127.0.0.1");
