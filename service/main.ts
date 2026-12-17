@@ -24,6 +24,20 @@ import {
 } from '@openchamber/sdk';
 
 import { markdownToAdf } from './adf.ts';
+import {
+  AGILE_FETCH_BATCH,
+  boardContainerOf,
+  boardFilterId,
+  boardIdOf,
+  boardProjectKey,
+  boardSprints,
+  isBoardContainer,
+  isSprintContainer,
+  sprintBoardId,
+  sprintContainerOf,
+  sprintIdOf,
+  siteBoards,
+} from './jira-agile.ts';
 import { fieldNamesFor, searchedFieldNamesFor, sitePriorities } from './jira-catalog.ts';
 import { ISSUE_FIELDS, LIST_FIELDS, loadItem, rowFieldsFor, siteCustomFields, summaryOf } from './jira-items.ts';
 import {
@@ -43,7 +57,7 @@ import {
   textOf,
   truncate,
 } from './jira-api.ts';
-import { buildJql, escapeJqlString, explainFieldErrors, isIssueKey, isProjectKey, mapStatusCategory } from './jira.ts';
+import { buildJql, escapeJqlString, explainFieldErrors, isIssueKey, isProjectKey, mapStatusCategory, type JiraListFilters } from './jira.ts';
 
 const port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 const serviceToken = process.env.OPENCHAMBER_SERVICE_TOKEN ?? '';
@@ -51,6 +65,19 @@ if (!port || !serviceToken) {
   console.error('OPENCHAMBER_SERVICE_PORT and OPENCHAMBER_SERVICE_TOKEN are required');
   process.exit(1);
 }
+
+/**
+ * The project whose statuses a scope uses (#7): boards and sprints resolve to
+ * the project they sit in; a scope with no project behind it is refused.
+ */
+const containerProjectKey = async (call: Call, containerId: string): Promise<string | null> => {
+  if (isSprintContainer(containerId)) {
+    const boardId = await sprintBoardId(call, sprintIdOf(containerId));
+    return boardId === null ? null : await boardProjectKey(call, boardId);
+  }
+  if (isBoardContainer(containerId)) return boardProjectKey(call, boardIdOf(containerId));
+  return isProjectKey(containerId) ? containerId : null;
+};
 
 type Handlers = {
   [M in TrackerProviderMethod]: (call: Call, input: TrackerProviderInputs[M]) => Promise<TrackerProviderDataByMethod[M]>;
@@ -148,7 +175,7 @@ const handlers: Handlers = {
   'auth.status': async (): Promise<TrackerProviderDataByMethod['auth.status']> => ({ account: null }),
 
   'items.list': async (call, input) => {
-    const filters = {
+    const filters: JiraListFilters = {
       state: input.state,
       people: input.people,
       priority: input.priority,
@@ -156,6 +183,21 @@ const handlers: Handlers = {
       ...(input.query === undefined ? {} : { query: input.query }),
       ...(input.savedFilter === undefined || input.savedFilter === null ? {} : { savedFilter: input.savedFilter }),
     };
+
+    // A board scope is its own saved filter, resolved through the Agile API
+    // once per site; the board's JQL itself never leaves Jira (#7).
+    if (input.containerId !== null && isBoardContainer(input.containerId)) {
+      const filterId = await boardFilterId(call, boardIdOf(input.containerId));
+      if (filterId === null) {
+        throw new CallError(
+          'This Jira board has no filter this account can read. Choose one of its sprints, or its project, instead.',
+          400,
+          { code: 'INVALID' },
+        );
+      }
+      filters.boardFilter = filterId;
+      filters.containerId = null;
+    }
     const jqlFor = (names: readonly string[]) => {
       try {
         return buildJql(filters, names);
@@ -262,13 +304,14 @@ const handlers: Handlers = {
   },
 
   'states.list': async (call, input) => {
-    if (!isProjectKey(input.containerId)) {
-      throw new CallError(`"${input.containerId}" is not a Jira project key.`, 400, { code: 'INVALID' });
+    const projectKey = await containerProjectKey(call, input.containerId);
+    if (projectKey === null) {
+      throw new CallError(`"${input.containerId}" is not a Jira project key, sprint, or board.`, 400, { code: 'INVALID' });
     }
     const answer = await api<JiraProjectStatuses>(
       call,
       'GET',
-      `/rest/api/3/project/${seg(input.containerId)}/statuses`,
+      `/rest/api/3/project/${seg(projectKey)}/statuses`,
     );
     const seen = new Set<string>();
     const states: TrackerProviderWorkflowState[] = [];
@@ -292,9 +335,13 @@ const handlers: Handlers = {
   },
 
   'containers.list': async (call) => {
+    // The tracker contract caps the answer at 500 entries. Projects keep the
+    // first 400 so a site with many projects still shows its agile scopes.
+    const CONTAINERS_MAX = 500;
+    const PROJECTS_MAX = 400;
     const containers: TrackerProviderContainer[] = [];
     let startAt = 0;
-    while (containers.length < 500) {
+    while (containers.length < PROJECTS_MAX) {
       const answer = await api<JiraProjectPage>(call, 'GET', '/rest/api/3/project/search', {
         query: { startAt: String(startAt), maxResults: '100' },
       });
@@ -305,13 +352,51 @@ const handlers: Handlers = {
         const name = textOf(project.name);
         if (!id || !name) continue;
         containers.push({ id: truncate(id, 1_024), key, name: truncate(name, 256) });
-        if (containers.length >= 500) break;
+        if (containers.length >= PROJECTS_MAX) break;
       }
       if (values.length === 0) break;
       if (answer.isLast === true) break;
       startAt += values.length;
       // A short page is the last one even when the site omits `isLast`.
       if (values.length < 100) break;
+    }
+
+    // Boards and their active sprints (#7). A site without Jira Software
+    // answers nothing here and the projects above still stand on their own.
+    if (containers.length < CONTAINERS_MAX) {
+      const boards = await siteBoards(call, CONTAINERS_MAX - containers.length);
+      for (const board of boards) {
+        if (containers.length >= CONTAINERS_MAX) break;
+        const parent = board.projectKey !== null && board.projectName !== null
+          ? { id: truncate(board.projectKey, 1_024), key: board.projectKey, name: truncate(board.projectName, 256) }
+          : null;
+        containers.push({
+          id: boardContainerOf(board.id),
+          key: null,
+          name: truncate(board.name, 256),
+          kind: 'board',
+          ...(parent ? { parent } : {}),
+        });
+      }
+      const withSprints = boards.filter((board) => board.type !== 'simple' && board.type !== 'kanban');
+      for (let start = 0; start < withSprints.length && containers.length < CONTAINERS_MAX; start += AGILE_FETCH_BATCH) {
+        const batch = withSprints.slice(start, start + AGILE_FETCH_BATCH);
+        const sprintsPerBoard = await Promise.all(batch.map((board) => boardSprints(call, board)));
+        for (let index = 0; index < batch.length && containers.length < CONTAINERS_MAX; index += 1) {
+          const board = batch[index];
+          if (!board) continue;
+          for (const sprint of sprintsPerBoard[index] ?? []) {
+            if (containers.length >= CONTAINERS_MAX) break;
+            containers.push({
+              id: sprintContainerOf(sprint.id),
+              key: null,
+              name: truncate(sprint.name, 256),
+              kind: 'sprint',
+              parent: { id: boardContainerOf(board.id), key: null, name: truncate(board.name, 256) },
+            });
+          }
+        }
+      }
     }
     return { containers };
   },

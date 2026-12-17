@@ -8,6 +8,9 @@ export type JiraListFilters = {
   query?: string;
   /** A saved filter id from this account's `filters.list` answer. */
   savedFilter?: string | null;
+  /** A board's own filter id, resolved by the Agile API when a board is the
+   * scope; Jira evaluates it under the account's permissions. */
+  boardFilter?: string | null;
 };
 
 export type JqlResult = {
@@ -311,9 +314,22 @@ export const buildJql = (input: JiraListFilters, priorityNames: readonly string[
     conditions.push(`filter = "${input.savedFilter}"`);
   }
 
+  if (input.boardFilter !== undefined && input.boardFilter !== null) {
+    if (!/^\d+$/.test(input.boardFilter)) throw new Error('A board filter id is a number.');
+    conditions.push(`filter = "${input.boardFilter}"`);
+  }
+
   if (input.containerId !== null) {
-    if (!PROJECT_KEY.test(input.containerId)) throw new Error(`"${input.containerId}" is not a Jira project key`);
-    conditions.push(`project = "${escapeJqlString(input.containerId)}"`);
+    const sprint = /^sprint-(\d+)$/.exec(input.containerId);
+    if (sprint) {
+      conditions.push(`sprint = ${sprint[1]}`);
+    } else if (!PROJECT_KEY.test(input.containerId)) {
+      // A board container is replaced by its filter id before JQL is built;
+      // anything else that reaches here is not a scope this service offered.
+      throw new Error(`"${input.containerId}" is not a Jira project key, sprint, or board.`);
+    } else {
+      conditions.push(`project = "${escapeJqlString(input.containerId)}"`);
+    }
   }
 
   const state = stateCondition(input.state);

@@ -219,6 +219,14 @@ manifest change for Jira.
   minutes.
 - **Labels** and **projects as containers**, keyed by project key so the
   container id works directly in JQL.
+- **Boards and sprints as scopes**: a site's Jira Software boards appear as
+  containers with their active sprints nested under them (`kind` and `parent`,
+  OpenChamber 2.9.0+). A board scope applies the board's own saved filter —
+  Jira evaluates it under the account's permissions, and the board's JQL never
+  leaves Jira; a sprint scope lists the issues in that sprint by id. Container
+  ids (`board-<id>`, `sprint-<id>`) stay stable across renames, and a site
+  without Jira Software answers projects only. Boards and sprints do not take
+  part in project mapping, which covers projects.
 - **Details**: Markdown description converted from Atlassian Document Format,
   up to 100 comments, parent and children, and a done/total count. Media and
   attachments become links, panels and expandos keep their tone or title, and
@@ -300,11 +308,7 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Boards and sprints as scopes** — read Jira's Agile API and offer boards and
-   active sprints as containers, with projects still working on a site without
-   Jira Software ([#7](https://github.com/pgquiles/openchamber-jira/issues/7)).
-   OpenChamber 2.9.0 nests container `kind` and `parent`.
-4. **Jira rail panel** — assigned issues, filters, and one selected issue in
+3. **Jira rail panel** — assigned issues, filters, and one selected issue in
    the right rail, with the board a click away
    ([#16](https://github.com/pgquiles/openchamber-jira/issues/16)). OpenChamber
    2.10.0 gives a guest frame `host.tracker` reads and `contributes.panel.entry`
