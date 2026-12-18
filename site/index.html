@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenChamber Jira — your Jira backlog, inside OpenChamber</title>
-<meta name="description" content="A Jira Cloud tracker extension for OpenChamber. Link issues from the composer, move their state, and post session comments without leaving the app.">
+<meta name="description" content="A Jira Cloud tracker extension for OpenChamber. A rail panel with your assigned issues, saved filters and sprint scopes, state changes, comments, and several accounts on several sites.">
 <meta name="theme-color" content="#f4ecdf">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OpenChamber Jira — your Jira backlog, inside OpenChamber">
-<meta property="og:description" content="Link Jira issues from the composer, move their state, and leave a comment with the context. A tracker extension for OpenChamber 2.8+.">
+<meta property="og:description" content="A Jira panel beside the chat, a board tab, a composer picker, and issue detail — with saved filters, sprint scopes, and comments. A tracker extension for OpenChamber 2.10+.">
 <meta property="og:url" content="https://pgquiles.github.io/openchamber-jira/">
 <meta property="og:image" content="https://pgquiles.github.io/openchamber-jira/assets/screenshots/issue-picker.png">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -51,13 +51,13 @@
       <div>
         <span class="eyebrow">OpenChamber extension · Jira Cloud</span>
         <h1>Jira, in the room where the work <em>happens.</em></h1>
-        <p class="lede">Find the issue from the composer, keep it beside the session, move its state, and leave a comment with the context. One Jira tracker, wherever OpenChamber expects a tracker.</p>
+        <p class="lede">Glance at your issues from the rail, find the one that matters from the composer, move its state, and write the comment with the context. One Jira tracker, wherever OpenChamber expects one.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#install">Install the extension</a>
           <a class="btn btn-ghost" href="docs.html">Read the documentation</a>
         </div>
         <div class="hero-meta">
-          <span>OpenChamber 2.8+</span>
+          <span>OpenChamber 2.10+</span>
           <span>Jira REST API v3</span>
           <span>Token stays in OpenChamber</span>
         </div>
@@ -79,7 +79,7 @@
     <div class="facts">
       <div class="fact"><b>Jira Cloud only</b><span>Server and Data Center are refused</span></div>
       <div class="fact"><b>Basic auth</b><span>Account email + API token</span></div>
-      <div class="fact"><b>Two writes</b><span>State changes and comments</span></div>
+      <div class="fact"><b>Writes on demand</b><span>State changes and comments</span></div>
       <div class="fact"><b>MIT licensed</b><span>Built on the public SDK</span></div>
     </div>
   </div>
@@ -89,21 +89,22 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">Where it lives</span>
-          <h2>Three doors,<br>no <em>hidden panel.</em></h2>
+          <h2>Four doors,<br>one <em>thread.</em></h2>
         </div>
         <div class="intro">
-          <p>OpenChamber draws the tracker UI itself. The extension has no separate rail panel: the issue list is the <strong>Jira</strong> tab on the issues board, the picker is a composer action, and Settings only holds the connection and mapping.</p>
+          <p>OpenChamber draws the board, the picker and the detail view; the rail panel is the extension's own page, reading your issues through the host. Settings only holds the connection and mapping.</p>
         </div>
       </div>
-      <div class="flow three">
-        <div class="flow-step"><span class="n">1</span><h3>The issues board</h3><p>Press <span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span>, or use the Command Palette → <strong>Show or hide issues and PRs</strong>. Choose <strong>Jira</strong> in the source menu. The board remembers your choice.</p><span class="tagline">issue list · Jira tab</span></div>
-        <div class="flow-step"><span class="n">2</span><h3>The composer</h3><p>Click <strong>+</strong> (Add attachment) at the bottom-left of the composer and choose <strong>Link Jira Issue</strong>. The <span class="kbd">@</span> menu is for file mentions; it does not list Jira.</p><span class="tagline">picker · search, filter, link</span></div>
-        <div class="flow-step"><span class="n">3</span><h3>The issue detail</h3><p>Select an issue on the board, or open a Jira issue URL. Description, comments with a reply box, sprint and story point rows, children, and the state menu open in the Tracker panel beside the chat.</p><span class="tagline">read · write · move</span></div>
+      <div class="flow">
+        <div class="flow-step"><span class="n">1</span><h3>The rail panel</h3><p>The <strong>Jira</strong> icon in the context rail, beside Git, Files and Terminal, lists the issues assigned to you. Pick one to peek at it, link it into the chat, or open it in Jira.</p><span class="tagline">glance · peek · link</span></div>
+        <div class="flow-step"><span class="n">2</span><h3>The issues board</h3><p>Press <span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span>, or use the Command Palette → <strong>Show or hide issues and PRs</strong>. Choose <strong>Jira</strong> in the source menu. The board remembers your choice.</p><span class="tagline">issue list · Jira tab</span></div>
+        <div class="flow-step"><span class="n">3</span><h3>The composer</h3><p>Click <strong>+</strong> (Add attachment) at the bottom-left of the composer and choose <strong>Link Jira Issue</strong>. The <span class="kbd">@</span> menu is for file mentions; it does not list Jira.</p><span class="tagline">picker · search, filter, link</span></div>
+        <div class="flow-step"><span class="n">4</span><h3>The issue detail</h3><p>Select an issue on the board, or open a Jira issue URL. Description, comments with a reply box, sprint and story point rows, children, and the state menu open in the Tracker panel beside the chat.</p><span class="tagline">read · write · move</span></div>
       </div>
       <div class="note-box">
         <span class="label">Not in Settings</span>
         <p><strong>Settings → Integrations → Extension accounts → Jira</strong> is only the connection, project mapping, and the session-comment switch. If you connected the account and looked there for a list, that is why nothing appeared.</p>
-        <p>The issue detail's reply box posts the comment to Jira as ADF, and a <strong>Jira</strong> panel sits in the context rail beside the chat with the issues assigned to you. Session comments share the reply-box write; on OpenChamber 2.10.x the desktop app never posts those — see the docs for that upstream limitation.</p>
+        <p>The issue detail's reply box posts the comment to Jira as ADF; session comments share the same write. On OpenChamber 2.10.x the desktop app never posts session comments — see the docs for that upstream limitation.</p>
       </div>
     </div>
   </section>
@@ -113,42 +114,57 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">What it does</span>
-          <h2>Six ways it removes<br>the <em>tab switch.</em></h2>
+          <h2>Nine ways it removes<br>the <em>tab switch.</em></h2>
         </div>
         <div class="intro">
-          <p>The extension plugs into OpenChamber's tracker contract. Jira issues turn up on the board's <strong>Jira</strong> tab, in the composer picker, in linked sessions, in live states, and in the account card — with Jira remaining the source of truth.</p>
+          <p>The extension plugs into OpenChamber's tracker contract and ships its own rail panel. Jira issues turn up beside the chat, on the board's <strong>Jira</strong> tab, in the composer picker, in linked sessions, in live states, and in the account card — with Jira remaining the source of truth.</p>
         </div>
       </div>
       <div class="features">
         <article class="feature">
           <span class="num">01</span>
-          <h3>The issue beside the work</h3>
-          <p>Link issues from the composer and keep them with the session. Live summaries show the current Jira state, so the board and the chat stop disagreeing.</p>
+          <h3>Your plate, beside the chat</h3>
+          <p>The Jira rail panel lists the issues assigned to you, most recently updated first, with people, state and search filters. A peek, a chat link, or Jira itself — one click each.</p>
         </article>
         <article class="feature">
           <span class="num">02</span>
           <h3>Find it without JQL</h3>
-          <p>Search by key or summary, filter to what is assigned to you, created by you, or anyone you can see, and scope to a project. The filters become JQL; you never write it.</p>
+          <p>Search by key or summary and filter by people and state. The filters become JQL; you never write it.</p>
         </article>
         <article class="feature">
           <span class="num">03</span>
+          <h3>Your board, your sprint</h3>
+          <p>Scope the list to a Jira Software board or its active sprint, alongside projects. A board scopes by its own filter, a sprint by its id — both stable across renames.</p>
+        </article>
+        <article class="feature">
+          <span class="num">04</span>
+          <h3>Saved filters as scopes</h3>
+          <p>Your Jira saved filters appear in the picker under their own group, with the fixed filters on top. The filter's JQL stays in Jira, evaluated under your permissions.</p>
+        </article>
+        <article class="feature">
+          <span class="num">05</span>
           <h3>Move the state, not the tab</h3>
           <p>Transitions come from the issue's own workflow. The extension picks the transition whose destination matches the state you chose, and reports Jira's refusal when there isn't one.</p>
         </article>
         <article class="feature">
-          <span class="num">04</span>
-          <h3>A comment with context</h3>
-          <p>Post the session comment as real Atlassian Document Format, with the session link kept as a link. The next person can see why the code moved, not just that it did.</p>
-        </article>
-        <article class="feature">
-          <span class="num">05</span>
-          <h3>Read the issue, not a stub</h3>
-          <p>Description, assignee, priority, parent, subtasks, epic children, and comments — converted to readable Markdown, newest comments kept when a thread is too large.</p>
-        </article>
-        <article class="feature">
           <span class="num">06</span>
-          <h3>Inside your permissions</h3>
-          <p>The token acts as you. Reads are GETs; writes are only a state change and a comment. Issues you cannot see in Jira never appear in OpenChamber.</p>
+          <h3>Comments, both ways</h3>
+          <p>The reply box on the issue detail posts your Markdown as real Atlassian Document Format; session comments use the same write, with the session link kept as a link.</p>
+        </article>
+        <article class="feature">
+          <span class="num">07</span>
+          <h3>Read the issue, not a stub</h3>
+          <p>Description, assignee, priority, labels, sprint, story points, due date, components, fix version, parent, subtasks, epic children, and comments — same rows in the list and the detail.</p>
+        </article>
+        <article class="feature">
+          <span class="num">08</span>
+          <h3>Every account, every site</h3>
+          <p>Connect several accounts, on one Jira site or several. Each keeps its own projects, filters and links; a pasted link always opens the site it came from.</p>
+        </article>
+        <article class="feature">
+          <span class="num">09</span>
+          <h3>A card that speaks up</h3>
+          <p>A write Jira refuses for permission — a missing scope, a policy, a lost role — marks the account card <strong>needs attention</strong> with Jira's own reason, until a connect or a write succeeds again.</p>
         </article>
       </div>
     </div>
@@ -159,10 +175,10 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">A look inside</span>
-          <h2>Three surfaces,<br>one <em>thread.</em></h2>
+          <h2>Four surfaces,<br>one <em>thread.</em></h2>
         </div>
         <div class="intro">
-          <p>The board's Jira tab, the composer picker, the issue panel, and the account card are the whole loop: find it, read it, move it, leave the context. The screenshots below are captures from OpenChamber 2.8.0 against a Jira Cloud test site. Click any capture to see it full size.</p>
+          <p>The rail panel, the board's Jira tab, the composer picker, and the issue detail are the whole loop: glance, find, read, move, leave the context. The captures below come from a live run against a Jira Cloud test site. Click any capture to see it full size.</p>
         </div>
       </div>
       <div class="shots">
@@ -304,6 +320,8 @@
         <div class="limit"><span class="lbl">Several sites at once</span><p>Several accounts are supported and switchable, on one Jira site or several: OpenChamber keeps the site with each account, and “Add account” asks for the new site (<a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a>). Verified live on OpenChamber 2.10.2 in the 0.3.4 run (<a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>).</p></div>
         <div class="limit"><span class="lbl">Comment budget</span><p>Up to 100 comments are read; if the newest still exceed the response budget, the oldest are dropped.</p></div>
         <div class="limit"><span class="lbl">Saved filters, curated filters</span><p>The account's Jira saved filters appear in the picker's filter menu as a scope; the fixed state, people and priority filters apply on top. No raw JQL — save it in Jira and pick it here.</p></div>
+        <div class="limit"><span class="lbl">Session comments on desktop</span><p>OpenChamber 2.10.x never posts session comments from the desktop app: its session origin is always local and the host refuses it. The host bug is filed (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>); a hosted web app on a public origin is unaffected.</p></div>
+        <div class="limit"><span class="lbl">The panel peeks, not opens</span><p>The rail panel shows the issue and links it into the chat; opening the host's full detail tab waits on an upstream host API (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>).</p></div>
       </div>
     </div>
   </section>
@@ -322,25 +340,21 @@
       <ul class="roadmap">
         <li><a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">
           <span class="r-num">#1</span><span class="r-title">OAuth 2.0 3LO for Jira Cloud</span>
-          <span class="r-desc">The enterprise path when personal tokens are blocked. Needs an upstream API origin for <code>api.atlassian.com/ex/jira/{cloudId}</code>.</span>
+          <span class="r-desc">The enterprise path when personal tokens are blocked. The upstream API-origin mechanism is maintainer-owned and in progress (openchamber#7646).</span>
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip warn">security</span></span>
         </a></li>
         <li><a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">
           <span class="r-num">#2</span><span class="r-title">Create and edit issues</span>
-          <span class="r-desc">New issue, assignee, priority, labels, description edits. Starts with the tracker contract, not with this extension.</span>
+          <span class="r-desc">New issue, assignee, priority, labels, description edits. Starts with the tracker contract (openchamber#7647); its sequencing is being re-asked after #6570 closed.</span>
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
-        <li><a href="https://github.com/pgquiles/openchamber-jira/issues/3" target="_blank" rel="noopener">
-          <span class="r-num">#3</span><span class="r-title">Token health before it breaks</span>
-          <span class="r-desc">Show expiry, missing scopes, and the difference between revoked, blocked, and under-permissioned.</span>
-          <span class="r-labels"><span class="chip info">jira</span></span>
-        </a></li>
-        <li><a href="https://github.com/pgquiles/openchamber-jira/issues/16" target="_blank" rel="noopener">
-          <span class="r-num">#16</span><span class="r-title">Jira rail panel beside the chat</span>
-          <span class="r-desc">Assigned issues, filters, and one selected issue in the right rail, with the board a click away. Needs a guest tracker read path upstream; <em>sketch included</em>.</span>
+        <li><a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">
+          <span class="r-num">#55</span><span class="r-title">Open the host's issue detail from the rail panel</span>
+          <span class="r-desc">The panel peeks and links today; one click into the real detail tab needs a host API (openchamber#8966), asked and waiting.</span>
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
       </ul>
+      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: several sites per account, saved filters, item rows, the reply box, account health, boards and sprints, and the rail panel — each live-verified, 0.4.0 through 0.6.0.</p>
       <p style="margin-top:18px"><a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener" style="font-weight:600;color:var(--jira)">All issues and labels →</a></p>
     </div>
   </section>
