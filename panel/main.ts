@@ -12,9 +12,6 @@ import {
   mountSearchField,
   mountSelect,
   mountSpinner,
-  type ListHandle,
-  type SearchFieldHandle,
-  type SelectHandle,
 } from '@openchamber/sdk/ui';
 
 import { PEOPLE_OPTIONS, detailRows, rowOf, stateOptionsOf } from './view.ts';
@@ -35,14 +32,9 @@ let loading = false;
 let selected: GuestTrackerItem | null = null;
 let search = '';
 
-let stateSelect: SelectHandle | null = null;
-let peopleSelect: SelectHandle | null = null;
-let spinner: ReturnType<typeof mountSpinner> | null = null;
-let list: ListHandle | null = null;
-let moreButton: ReturnType<typeof mountButton> | null = null;
-let detailCard: HTMLDivElement | null = null;
-let listCard: HTMLDivElement | null = null;
-let statusCard: HTMLDivElement | null = null;
+const statusCard = document.createElement('div');
+const listCard = document.createElement('div');
+const detailCard = document.createElement('div');
 
 const el = (tag: string, className?: string): HTMLElement => {
   const node = document.createElement(tag);
@@ -78,12 +70,11 @@ heading.textContent = 'Jira';
 header.append(heading);
 const statusBadge = mountBadge(header, { label: '…', tone: 'neutral' });
 
-statusCard = el('div');
 shell.append(statusCard);
 
 const filters = el('div', 'oc-filters');
 shell.append(filters);
-peopleSelect = mountSelect(filters, {
+const peopleSelect = mountSelect(filters, {
   label: 'People',
   value: peopleFilter,
   options: [...PEOPLE_OPTIONS],
@@ -92,7 +83,7 @@ peopleSelect = mountSelect(filters, {
     void reload();
   },
 });
-stateSelect = mountSelect(filters, {
+const stateSelect = mountSelect(filters, {
   label: 'State',
   value: stateFilter,
   options: stateOptionsOf([]),
@@ -111,21 +102,22 @@ const searchField = mountSearchField(filters, {
   },
 });
 
-spinner = mountSpinner(shell, { label: 'Reading Jira…', hidden: true });
-
-listCard = el('div');
+const spinnerBox = el('div');
+spinnerBox.style.display = 'none';
+shell.append(spinnerBox);
+const spinner = mountSpinner(spinnerBox, { label: 'Reading Jira…', size: 'sm' });
 shell.append(listCard);
-list = mountList(listCard, {
+const list = mountList(listCard, {
   ariaLabel: 'Jira issues',
   items: [],
   emptyText: 'No issues match these filters.',
   onSelect: (id) => void selectItem(id),
 });
 
-moreButton = mountButton(shell, { label: 'Show more', variant: 'outline', onClick: () => void loadMore() });
+const moreButton = mountButton(shell, { label: 'Show more', variant: 'outline', onClick: () => void loadMore() });
 moreButton.update({ disabled: true });
 
-detailCard = el('div', 'oc-detail');
+detailCard.className = 'oc-detail';
 detailCard.classList.add('oc-hidden');
 shell.append(detailCard);
 
@@ -134,16 +126,14 @@ const refresh = () => void reload();
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
   void host.tracker.filters().then((answer) => {
-    if (answer.connected) {
-      stateSelect?.update({ options: stateOptionsOf(answer.stateFilters) });
-    }
+    stateSelect.update({ options: stateOptionsOf(answer.stateFilters) });
   });
   refresh();
 });
 
 host.onConnection((connection) => {
   connected = connection.connected;
-  accountName = connection.connected ? connection.account?.name ?? connection.account?.login ?? null : null;
+  accountName = connection.connected ? connection.account : null;
   paintStatus();
   if (!connection.connected) {
     items = [];
@@ -164,21 +154,20 @@ const paintStatus = (): void => {
     return;
   }
   statusBadge.update({ label: 'Not connected', tone: 'warning' });
-  if (statusCard) {
-    const empty = mountEmpty(statusCard, {
+  {
+    mountEmpty(statusCard, {
       title: 'No Jira account',
       body: 'Connect an account in Settings → Integrations → Extension accounts.',
     });
-    return empty;
   }
 };
 
 const paintList = (): void => {
-  list?.update({
+  list.update({
     items: items.map((item) => rowOf(item)),
     selectedId: selected?.identifier ?? null,
   });
-  moreButton?.update({ disabled: !hasMore || loading, loading });
+  moreButton.update({ disabled: !hasMore || loading, loading });
 };
 
 const paintDetail = (): void => {
@@ -208,7 +197,19 @@ const paintDetail = (): void => {
   mountButton(actions, {
     label: 'Link to chat',
     onClick: () => {
-      void host.compose({ text: selected?.url ?? '', mode: 'append' });
+      const item = selected;
+      if (!item) return;
+      // attach is the host's reference-chip path; a frame whose host refuses
+      // it falls back to inserting the link as text.
+      void host.attach({
+        providerId: item.provider,
+        id: item.identifier,
+        title: item.title,
+        url: item.url,
+        kind: 'issue',
+      }).catch(() => {
+        void host.compose({ text: item.url, mode: 'append' });
+      });
     },
   });
   mountButton(actions, {
@@ -224,7 +225,7 @@ const paintDetail = (): void => {
 const read = async (append: boolean): Promise<void> => {
   if (loading) return;
   loading = true;
-  spinner?.update({ hidden: false });
+  spinnerBox.style.display = '';
   paintList();
   try {
     const answer = await host.tracker.list({
@@ -253,7 +254,7 @@ const read = async (append: boolean): Promise<void> => {
     hasMore = false;
   } finally {
     loading = false;
-    spinner?.update({ hidden: true });
+    spinnerBox.style.display = 'none';
     paintList();
   }
 };
@@ -282,4 +283,3 @@ const selectItem = async (identifier: string): Promise<void> => {
   paintList();
 };
 
-void searchField;
