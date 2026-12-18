@@ -32,7 +32,7 @@ Record the environment once:
 | Site | `https://<test-site>.atlassian.net` |
 | Test project | |
 | OpenChamber version | 2.8.0 (0.3.0–0.3.3); 2.10.2 (0.3.4 two-site run) |
-| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run); 0.4.0 (0.4.0 additions); 0.5.0 (boards and sprints) |
+| Extension version | 0.3.0 (full run); 0.3.1 (check 11); 0.3.2 (refusals); 0.3.3 (field-name lookup); 0.3.4 (two-site run); 0.4.0 (0.4.0 additions); 0.5.0 (boards and sprints); 0.6.0 (rail panel) |
 | Date | |
 
 ## Checklist
@@ -189,6 +189,31 @@ Two live findings, both handled:
   Jira's sprint index: a scope read seconds after the write answered empty,
   and the same read minutes later answered with the issue. Not a defect; worth
   knowing when re-testing.
+
+## 2026-12-18 run: the rail panel (#16)
+
+Extension main (`d838ba6` + the live-fix `c1ad02b`), checked in the app against
+site B's connected account, with the panel reading through `host.tracker`:
+
+- The **Jira icon** appears in the context rail beside Git, Files and Terminal
+  and opens the panel with the chat still in view.
+- The list answers **Assigned to me** (and the other people filters), the
+  declared state filters, and search; the account status badge shows the
+  connected account.
+- Selecting an issue shows the peek: state, priority, project, comment count
+  and the item rows.
+- **Link to chat** inserts a reference chip (through `host.attach`, after the
+  first run showed `host.compose` only inserts text); **Open in Jira** leaves
+  for the site; **Show more** stays disabled when the page has no cursor.
+
+Live findings, both fixed the same day (PR #53): the loading spinner never hid
+(the SDK spinner has no `hidden` prop — the panel now toggles a wrapper), and
+Link to chat inserted plain text (now `host.attach`). The panel sources also
+joined the typecheck, which corrected two guessed guest-wire shapes.
+
+Opening the host's issue-detail tab from the panel waits on
+[openchamber#8966](https://github.com/openchamber/openchamber/issues/8966);
+the panel peeks and links until it exists.
 
 ## Last run
 
