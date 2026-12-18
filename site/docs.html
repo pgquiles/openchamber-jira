@@ -224,7 +224,8 @@
             <tr><td>People · Anyone</td><td>No people clause; still limited by Jira's project permissions</td></tr>
             <tr><td>State</td><td><code>open</code>, <code>all</code>, <code>todo</code>, <code>in-progress</code>, <code>done</code> mapped to Jira status categories</td></tr>
             <tr><td>Priority</td><td>The site's own priority names; <code>none</code> means an empty priority field</td></tr>
-            <tr><td>Project</td><td>Projects act as containers, keyed by project key so the id works in JQL</td></tr>
+            <tr><td>Project · Board · Sprint</td><td>Projects act as containers, keyed by project key; a Jira Software board scopes by its own saved filter and its active sprints by id, with ids stable across renames</td></tr>
+            <tr><td>Saved filter</td><td>The account's Jira saved filters, under their own group; the filter's JQL stays in Jira and the fixed filters apply on top</td></tr>
           </tbody>
         </table>
         <p>The picker reads up to 100 issues per page. More pages are available through Jira's next page token. The priority list is cached per site for five minutes.</p>
@@ -239,6 +240,7 @@
           <li><strong>Comments</strong> — up to 100 in the detail view, with a reply box (see <a href="#comments">Comments</a>). The newest are kept if the response budget is exceeded; when even those do not fit, the oldest are dropped.</li>
           <li><strong>Parent and children</strong> — native sub-tasks and parent, team-managed epic children, and company-managed Epic Link children. The Epic Link field is discovered by its custom-field schema, so localized field names still work.</li>
           <li><strong>Done / total</strong> — a count for the child issues Jira returns, with a marker when Jira truncates the list.</li>
+          <li><strong>Item rows</strong> — sprint, story points, due date, components and fix version, identical in the board list and the detail. Sprint and Story point estimate are discovered by their custom-field schema, so localized names still work; a field the site or the issue does not have is left out, never shown empty.</li>
         </ul>
       </section>
 
