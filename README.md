@@ -310,9 +310,10 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Open the host's issue detail from the rail panel** — the panel peeks at
-   the issue and links it into the chat; opening the real detail tab needs an
-   upstream host API
+3. **Open the host's issue detail from the rail panel**
+   ([#55](https://github.com/pgquiles/openchamber-jira/issues/55)) — the panel
+   peeks at the issue and links it into the chat; opening the real detail tab
+   needs an upstream host API
    ([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966)).
 
 **Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
