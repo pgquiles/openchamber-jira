@@ -213,10 +213,15 @@ const paintDetail = (): void => {
     },
   });
   mountButton(actions, {
-    label: 'Open in Jira',
+    // host.openUrl takes the chat link's route: the Tracker's detail view
+    // beside the chat when the host opens item links in the app (the default),
+    // the Jira site otherwise. One action covers both.
+    label: 'Open',
     variant: 'outline',
     onClick: () => {
-      if (selected?.url) void host.openUrl(selected.url);
+      const item = selected;
+      if (!item?.url) return;
+      void host.openUrl(item.url).catch(() => {});
     },
   });
   detailCard.append(actions);

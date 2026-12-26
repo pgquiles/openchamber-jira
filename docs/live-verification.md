@@ -211,9 +211,12 @@ Live findings, both fixed the same day (PR #53): the loading spinner never hid
 Link to chat inserted plain text (now `host.attach`). The panel sources also
 joined the typecheck, which corrected two guessed guest-wire shapes.
 
-Opening the host's issue-detail tab from the panel waits on
-[openchamber#8966](https://github.com/openchamber/openchamber/issues/8966);
-the panel peeks and links until it exists.
+Opening the host's issue-detail tab from the panel waited on
+[openchamber#8966](https://github.com/openchamber/openchamber/issues/8966).
+It was closed on 2026-12-25 as already working: `host.openUrl` opens a
+connected tracker item in the Tracker beside the chat since 2.10.0
+([openchamber#8402](https://github.com/openchamber/openchamber/pull/8402)),
+and the panel's **Open** action now uses it (#55).
 
 ## Last run
 

@@ -108,7 +108,7 @@ connection and its optional mapping; it is not the issue list.
 
 | Where | How to get there | What it shows |
 | --- | --- | --- |
-| Rail panel | The **Jira** icon in the context rail beside the chat (Git, Files, Terminal) | The issues assigned to you, most recently updated first, with people, state and search filters. Selecting an issue shows a peek; link it into the chat or open it in Jira. |
+| Rail panel | The **Jira** icon in the context rail beside the chat (Git, Files, Terminal) | The issues assigned to you, most recently updated first, with people, state and search filters. Selecting an issue shows a peek; link it into the chat or open it in OpenChamber's issue detail (or on the Jira site when "Open issues and pull requests in OpenChamber" is off). |
 | Issues board | `Ctrl+K` then `B` (`Cmd+K` then `B` on macOS), or the Command Palette → **Show or hide issues and PRs** | Choose **Jira** in the source menu at the top. The board opens on the repository tab when the project is a Git repository; the Jira tab is beside it. It remembers the tab you chose. |
 | Composer | Click the **+** (Add attachment) button at the bottom-left of the composer → **Link Jira Issue** | The Jira picker: search, people, state, priority, and project filters. The `@` menu is OpenChamber's file mention picker; it does not list Jira issues. |
 | Issue detail | Select an issue on the board, or open a `https://your-site.atlassian.net/browse/KEY-123` link | Description, comments, parent and children, and the available state changes, in the Tracker panel or tab. |
@@ -146,13 +146,15 @@ panel there, with the chat still in view: the issues **Assigned to me**
 declared state filters and a search box. Select an issue to see its state,
 priority, project, comment count and item rows without leaving the panel,
 then **Link to chat** (the host turns the link into a reference chip) or
-**Open in Jira**. The panel reads through the host (`host.tracker`), so the
+**Open**. **Open** hands the issue's URL to the host (`host.openUrl`), which
+follows OpenChamber's **Open issues and pull requests in OpenChamber**
+setting: with it on (the default), the issue opens in the Tracker's detail
+view beside the chat — description, comments, the reply box and the state
+menu — while the rail panel stays usable; with it off, the issue opens on the
+Jira site. The panel reads through the host (`host.tracker`), so the
 credential never reaches the page, and it follows the active account. The
 people filters are the contract's three — Assigned, Created, Anyone; Jira's
-Watching filter would need the tracker contract to grow. Opening the host's
-issue-detail tab from the panel needs an upstream host API
-([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966));
-until then the panel shows its own peek and the web link.
+Watching filter would need the tracker contract to grow.
 
 ## Authentication and SSO
 
@@ -310,14 +312,18 @@ Ordered by what unlocks the most:
    ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
    tracker contract has no create or update method, so this starts upstream in
    [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Open the host's issue detail from the rail panel**
-   ([#55](https://github.com/pgquiles/openchamber-jira/issues/55)) — the panel
-   peeks at the issue and links it into the chat; opening the real detail tab
-   needs an upstream host API
-   ([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966)).
 
-**Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
-site with each account
+**Done upstream:** a tracker item opened from an extension can use OpenChamber's
+own detail view, and Jira accounts can live on several sites. `host.openUrl`
+takes the chat link's route, so with **Open issues and pull requests in
+OpenChamber** on (the default) a connected tracker item opens in the Tracker
+beside the chat
+([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966),
+shipped in 2.10.0 with
+[#8402](https://github.com/openchamber/openchamber/pull/8402)); the rail
+panel's **Open** action uses it
+([#55](https://github.com/pgquiles/openchamber-jira/issues/55)). For sites,
+the tracker host keeps a site with each account
 ([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653),
 [#7815](https://github.com/openchamber/openchamber/pull/7815)); the 0.3.4 run
 verified the two-site path live on 2.10.2

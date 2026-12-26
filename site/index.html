@@ -96,7 +96,7 @@
         </div>
       </div>
       <div class="flow">
-        <div class="flow-step"><span class="n">1</span><h3>The rail panel</h3><p>The <strong>Jira</strong> icon in the context rail, beside Git, Files and Terminal, lists the issues assigned to you. Pick one to peek at it, link it into the chat, or open it in Jira.</p><span class="tagline">glance · peek · link</span></div>
+        <div class="flow-step"><span class="n">1</span><h3>The rail panel</h3><p>The <strong>Jira</strong> icon in the context rail, beside Git, Files and Terminal, lists the issues assigned to you. Pick one to peek at it, link it into the chat, or open it in OpenChamber's issue detail — description, comments, reply box and state menu — or on the Jira site when the in-app setting is off.</p><span class="tagline">glance · peek · open</span></div>
         <div class="flow-step"><span class="n">2</span><h3>The issues board</h3><p>Press <span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">K</span>, then <span class="kbd">B</span>, or use the Command Palette → <strong>Show or hide issues and PRs</strong>. Choose <strong>Jira</strong> in the source menu. The board remembers your choice.</p><span class="tagline">issue list · Jira tab</span></div>
         <div class="flow-step"><span class="n">3</span><h3>The composer</h3><p>Click <strong>+</strong> (Add attachment) at the bottom-left of the composer and choose <strong>Link Jira Issue</strong>. The <span class="kbd">@</span> menu is for file mentions; it does not list Jira.</p><span class="tagline">picker · search, filter, link</span></div>
         <div class="flow-step"><span class="n">4</span><h3>The issue detail</h3><p>Select an issue on the board, or open a Jira issue URL. Description, comments with a reply box, sprint and story point rows, children, and the state menu open in the Tracker panel beside the chat.</p><span class="tagline">read · write · move</span></div>
@@ -357,7 +357,6 @@
         <div class="limit"><span class="lbl">Comment budget</span><p>Up to 100 comments are read; if the newest still exceed the response budget, the oldest are dropped.</p></div>
         <div class="limit"><span class="lbl">Saved filters, curated filters</span><p>The account's Jira saved filters appear in the picker's filter menu as a scope; the fixed state, people and priority filters apply on top. No raw JQL — save it in Jira and pick it here.</p></div>
         <div class="limit"><span class="lbl">Session comments on desktop</span><p>OpenChamber 2.10.x never posts session comments from the desktop app: its session origin is always local and the host refuses it. The host bug is filed (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>); a hosted web app on a public origin is unaffected.</p></div>
-        <div class="limit"><span class="lbl">The panel peeks, not opens</span><p>The rail panel shows the issue and links it into the chat; opening the host's full detail tab waits on an upstream host API (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>).</p></div>
       </div>
     </div>
   </section>
@@ -382,11 +381,6 @@
         <li><a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">
           <span class="r-num">#2</span><span class="r-title">Create and edit issues</span>
           <span class="r-desc">New issue, assignee, priority, labels, description edits. Starts with the tracker contract (openchamber#7647); its sequencing is being re-asked after #6570 closed.</span>
-          <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
-        </a></li>
-        <li><a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">
-          <span class="r-num">#55</span><span class="r-title">Open the host's issue detail from the rail panel</span>
-          <span class="r-desc">The panel peeks and links today; one click into the real detail tab needs a host API (openchamber#8966), asked and waiting.</span>
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
       </ul>
