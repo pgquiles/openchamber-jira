@@ -146,13 +146,12 @@ panel there, with the chat still in view: the issues **Assigned to me**
 declared state filters and a search box. Select an issue to see its state,
 priority, project, comment count and item rows without leaving the panel,
 then **Link to chat** (the host turns the link into a reference chip) or
-**Open in Jira**. The panel reads through the host (`host.tracker`), so the
+**Open issue**, which the host opens in its issue-detail tab beside the chat
+on desktop and web (the open-tracker-links setting, on by default) and in
+the browser elsewhere. The panel reads through the host (`host.tracker`), so the
 credential never reaches the page, and it follows the active account. The
 people filters are the contract's three — Assigned, Created, Anyone; Jira's
-Watching filter would need the tracker contract to grow. Opening the host's
-issue-detail tab from the panel needs an upstream host API
-([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966));
-until then the panel shows its own peek and the web link.
+Watching filter would need the tracker contract to grow.
 
 ## Authentication and SSO
 
