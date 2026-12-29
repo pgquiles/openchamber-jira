@@ -72,7 +72,7 @@
       <section id="requirements">
         <h2><span class="h-num">01</span>Requirements</h2>
         <ul>
-          <li><strong>OpenChamber 2.10.0 or newer.</strong> The manifest declares <code>engines.openchamber: "&gt;=2.10.0"</code>. 2.10.0 is the first release that keeps the Jira site with each account, so a second site can stay connected instead of being checked against the first.</li>
+          <li><strong>OpenChamber 2.10.0 or newer</strong> (desktop session comments need 2.12.0+). The manifest declares <code>engines.openchamber: "&gt;=2.10.0"</code>. 2.10.0 is the first release that keeps the Jira site with each account, so a second site can stay connected instead of being checked against the first. Before 2.12.0 the desktop app could not post session comments — fixed in 2.12.0 (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</li>
           <li><strong>A Jira Cloud site.</strong> A <code>*.atlassian.net</code> site or a custom domain that reports <code>deploymentType: "Cloud"</code> from <code>/rest/api/3/serverInfo</code>. Jira Server and Data Center are refused.</li>
           <li><strong>A licensed Jira user</strong> who can browse the projects you want to see. The token acts as that user.</li>
           <li><strong>Permission to install a local extension</strong> in OpenChamber (a folder or a ZIP).</li>
@@ -268,7 +268,7 @@
       <section id="comments">
         <h2><span class="h-num">10</span>Comments</h2>
         <p>The detail view shows an issue's comments and a reply box: the Markdown is converted to ADF and posted to Jira. You need the <strong>Add comments</strong> permission on the issue's project.</p>
-        <p>Session comments are posted as valid Atlassian Document Format, with the session link kept as a link mark. You need the <strong>Add comments</strong> permission on the issue's project. On OpenChamber 2.10.x the desktop app never posts them (its session origin is always local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>); a hosted web app on a public origin passes the check.</p>
+        <p>Session comments are posted as valid Atlassian Document Format, with the session link kept as a link mark. You need the <strong>Add comments</strong> permission on the issue's project. Before OpenChamber 2.12.0 the desktop app could not post them (its session origin is always local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>, fixed in 2.12.0); a hosted web app on a public origin passes the check.</p>
         <p>This is the only write besides a state change. The extension does not edit descriptions, delete comments, attach files, or change assignees.</p>
       </section>
 
@@ -377,8 +377,8 @@ npm run zip         # openchamber-jira.zip</code></pre>
         <ol>
           <li><strong>OAuth 2.0 3LO</strong> for organizations that block personal API tokens (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</li>
           <li><strong>Create and edit issues</strong> — needs the tracker contract to grow (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</li>
-          <li><strong>Open the host's issue detail from the rail panel</strong> (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>).</li>
         </ol>
+        <p>Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.0.</p>
         <p>See all <a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener">open issues and labels</a> for the full list.</p>
         <p class="next-prev"><a href="index.html">← Back to the overview</a><a href="index.html#install">Install →</a></p>
       </section>
