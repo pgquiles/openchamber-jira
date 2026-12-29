@@ -104,7 +104,7 @@
       <div class="note-box">
         <span class="label">Not in Settings</span>
         <p><strong>Settings → Integrations → Extension accounts → Jira</strong> is only the connection, project mapping, and the session-comment switch. If you connected the account and looked there for a list, that is why nothing appeared.</p>
-        <p>The issue detail's reply box posts the comment to Jira as ADF; session comments share the same write. On OpenChamber 2.10.x the desktop app never posts session comments — see the docs for that upstream limitation.</p>
+        <p>The issue detail's reply box posts the comment to Jira as ADF; session comments share the same write. Before OpenChamber 2.12.0 the desktop app could not post session comments — fixed in 2.12.0 (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</p>
       </div>
     </div>
   </section>
@@ -356,8 +356,8 @@
         <div class="limit"><span class="lbl">Several sites at once</span><p>Several accounts are supported and switchable, on one Jira site or several: OpenChamber keeps the site with each account, and “Add account” asks for the new site (<a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a>). Verified live on OpenChamber 2.10.2 in the 0.3.4 run (<a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>).</p></div>
         <div class="limit"><span class="lbl">Comment budget</span><p>Up to 100 comments are read; if the newest still exceed the response budget, the oldest are dropped.</p></div>
         <div class="limit"><span class="lbl">Saved filters, curated filters</span><p>The account's Jira saved filters appear in the picker's filter menu as a scope; the fixed state, people and priority filters apply on top. No raw JQL — save it in Jira and pick it here.</p></div>
-        <div class="limit"><span class="lbl">Session comments on desktop</span><p>OpenChamber 2.10.x never posts session comments from the desktop app: its session origin is always local and the host refuses it. The host bug is filed (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>); a hosted web app on a public origin is unaffected.</p></div>
-        <div class="limit"><span class="lbl">The panel peeks, not opens</span><p>The rail panel shows the issue and links it into the chat; opening the host's full detail tab waits on an upstream host API (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>).</p></div>
+        <div class="limit"><span class="lbl">Session comments on desktop</span><p>Before OpenChamber 2.12.0 the desktop app could not post session comments (its session origin is local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>, fixed in 2.12.0). A hosted web app on a public origin is unaffected.</p></div>
+        <div class="limit"><span class="lbl">Open issue from the rail panel</span><p>The rail panel shows the issue and links it into the chat; <strong>Open issue</strong> opens the host's detail tab beside the chat on desktop and web (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>). Mini Chat, VS Code and mobile fall back to the browser.</p></div>
       </div>
     </div>
   </section>
@@ -384,13 +384,8 @@
           <span class="r-desc">New issue, assignee, priority, labels, description edits. Starts with the tracker contract (openchamber#7647); its sequencing is being re-asked after #6570 closed.</span>
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
-        <li><a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">
-          <span class="r-num">#55</span><span class="r-title">Open the host's issue detail from the rail panel</span>
-          <span class="r-desc">The panel peeks and links today; one click into the real detail tab needs a host API (openchamber#8966), asked and waiting.</span>
-          <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
-        </a></li>
       </ul>
-      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: several sites per account, saved filters, item rows, the reply box, account health, boards and sprints, and the rail panel — each live-verified, 0.4.0 through 0.6.0.</p>
+      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.0.</p>
       <p style="margin-top:18px"><a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener" style="font-weight:600;color:var(--jira)">All issues and labels →</a></p>
     </div>
   </section>
