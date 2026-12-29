@@ -213,7 +213,10 @@ const paintDetail = (): void => {
     },
   });
   mountButton(actions, {
-    label: 'Open in Jira',
+    // On desktop and web the host opens this in its item-detail tab when the
+    // account is connected and the URL matches urls.item; elsewhere (Mini
+    // Chat, VS Code, mobile) it goes to the browser. See upstream #8966.
+    label: 'Open issue',
     variant: 'outline',
     onClick: () => {
       if (selected?.url) void host.openUrl(selected.url);
