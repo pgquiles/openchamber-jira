@@ -21,6 +21,8 @@ import {
   KEY_RE,
   PEOPLE_OPTIONS,
   detailRows,
+  PRESET_DEFS,
+  presetToFilters,
   rowOf,
   stateOptionsOf,
   summarizeForChat,
@@ -98,6 +100,7 @@ style.textContent = `
   .oc-jql-text { font-family: monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
   .oc-jql-warning { color: var(--oc-warning, #b06000); font-size: 11px; }
   .oc-jql-actions { display: flex; gap: 8px; }
+  .oc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 `;
 document.head.append(style);
 
@@ -156,6 +159,29 @@ let applyButton: ReturnType<typeof mountButton>;
 // applyButton is assigned after searchField to avoid forward-reference.
 let updatePreview: (value: string) => void = () => {};
 
+let searchField: ReturnType<typeof mountSearchField>;
+const presetBox = el('div', 'oc-presets');
+filters.append(presetBox);
+const applyPreset = (id: string): void => {
+  const f = presetToFilters(id);
+  // Offline must still update UI — do not early-return on !connected for filter updates
+  peopleFilter = f.people;
+  stateFilter = f.state;
+  query = f.query ?? null;
+  search = f.query ?? '';
+  peopleSelect.update({ value: peopleFilter });
+  stateSelect.update({ value: stateFilter });
+  searchField.update({ value: search });
+  updatePreview(search);
+  if (f.jql) {
+    void host.toast({ kind: 'info', message: f.jql, copy: { text: f.jql } }).catch(() => {});
+  }
+  void reload();
+};
+for (const p of PRESET_DEFS) {
+  mountButton(presetBox, { label: p.label, variant: 'ghost', size: 'xs', onClick: () => applyPreset(p.id) });
+}
+
 const hoverTip = el('div', 'oc-hover-tip');
 hoverTip.style.display = 'none';
 document.body.append(hoverTip);
@@ -203,7 +229,7 @@ const scheduleSuggest = (value: string): void => {
   }, 200);
 };
 
-const searchField = mountSearchField(filters, {
+searchField = mountSearchField(filters, {
   value: search,
   placeholder: 'Search summary or key',
   onChange: (value) => {
