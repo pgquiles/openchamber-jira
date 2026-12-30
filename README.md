@@ -158,6 +158,8 @@ Watching filter would need the tracker contract to grow.
 `Start work`, `Summarize to chat` + presets), `Ctrl`/`Cmd`+`Shift`+`O`/`C`/`S`
 still open/copy/start — see [docs → Where Jira appears](https://pgquiles.github.io/openchamber-jira/docs.html#using).
 
+**Mobile.** Phone tab + one-handed triage — stack, 44px, pull, bottom-sheet. Requires host ≥2.10.0 with phone panel flag (`panel.mobile: true` + viewport), else browser fallback. See [docs → On the phone](https://pgquiles.github.io/openchamber-jira/docs.html#on-the-phone) and [#96](https://github.com/pgquiles/openchamber-jira/issues/96).
+
 ## Authentication and SSO
 
 This extension uses HTTP Basic auth: your Atlassian account email plus an API
@@ -261,6 +263,8 @@ manifest change for Jira.
   expiry for a personal API token, so expiry cannot be warned about.
 - **Inbox**: Recent / Assigned tabs in the rail panel — Recent (assigned or reported, sorted updated) and Assigned (`assignee = currentUser()`). Local-first via `host.storage` badge keys `jira:inbox:read:${'{'}account{'}'}` / `jira:inbox:seen` and 5 m per-site cache, coalesced 60 s polling that skips when hidden. Watcher/mentions need #81 JQL passthrough.
 - **Attachments**: inline thumb + lightbox for images (non-image: mime/size + Open in Jira). Thumbs fetched via pinned outbound proxy (`service/main.ts:54`) as blob URLs; 401/404 shows link + mime/size, not broken image. Upload needs #79 attachments cap.
+- **Offline queue (per-account, best-effort, 400 field+id)**: + New issue (≥44px) stores `{containerId, summary, priority, assignee, createdAt}` to `host.storage` `jira:offline-queue:${'{'}account{'}'}` as JSON array (50-cap, evict oldest; quota → in-memory Map fallback); Sync iterates queue, 400 shows `field+id` with “Fix and retry”, no duplicate on 429 via `syncAttemptId`, no write without explicit Sync click. See [docs → On the phone](https://pgquiles.github.io/openchamber-jira/docs.html#on-the-phone).
+- **Phone thumb workflow (#103)**: swipe-right → state picker bottom-sheet preview (gated toast when missing `stateUpdate` cap, no `host.tracker` write), swipe-left → assign-to-me preview (gated on assignee, fallback chip), `navigator.vibrate(20)` + no-op fallback (80px threshold, 44px target), pull-to-refresh on list at top (skips `document.hidden`, 60s `lastPullAt` dedup, 429 3×10s via inbox wave), bottom-sheet via `pushOverlay`/`popOverlay`/`overlayStack` (Esc closes sheet first, `focusSearch()` on close, no second keydown), Add to Calendar all-day `YYYYMMDD` intent (not `T00:00:00Z`).
 
 ## Limits and known behavior
 

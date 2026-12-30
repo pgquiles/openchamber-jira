@@ -106,10 +106,11 @@ describe('panel a11y — keyboard nav + palette', () => {
 
     // Empty palette input listener fixed: dead block removed (no empty if with comment only)
     expect(src).not.toContain("if (e.key === 'Escape' || e.key === 'ArrowDown'");
-    // Esc handling is in router module; main.ts may have 0, router has ≤2.
+    // Esc handling is in router module; main.ts may have 0, router has ≤3.
     // Check combined still collapsed (paletteOpen handled at top, not duplicated)
+    // 3 = palette + detail + lightbox; 4 adds bottom-sheet (sheet > palette > detail)
     const escBlocksCombined = (src.match(/if \(event\.key === 'Escape'/g) ?? []).length;
-    expect(escBlocksCombined).toBeLessThanOrEqual(3);
+    expect(escBlocksCombined).toBeLessThanOrEqual(4);
     expect(escBlocksCombined).toBeGreaterThanOrEqual(1);
     // Main should delegate to factory, not duplicate Esc branch
     const escBlocksMain = (mainSrc.match(/if \(event\.key === 'Escape'/g) ?? []).length;

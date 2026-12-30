@@ -56,6 +56,7 @@
       <a href="#permissions">Permissions and scopes</a>
       <a href="#sso">SSO and organization policy</a>
       <a href="#using">Where Jira appears</a>
+      <a href="#on-the-phone">On the phone</a>
       <a href="#find-link" class="sub">Find and link an issue</a>
       <a href="#read">Read an issue</a>
       <a href="#states" class="sub">States and transitions</a>
@@ -211,6 +212,29 @@
         <h3>Status and comments</h3>
         <p>Open the issue from the issues board. The composer picker's preview is for choosing an issue and stays read-only; the board's detail (side preview or issue tab) has the state menu. Click the state pill in the header to move the issue. The extension reads the issue first and then resolves its available transition, sending only the destination: a move to the status the issue already has answers the issue without a transition, and an issue that is gone or not visible refuses the move with Jira's 404 instead of an empty answer. A transition screen that needs fields fails with Jira's own 400 error, which names the missing fields (a custom field by display name and id; see <a href="#states">States and transitions</a>).</p>
         <p>Comments can be written from the detail view: the reply box converts the Markdown to ADF and posts it to Jira, and needs the <strong>Add comments</strong> permission on the issue's project. The same write also serves the optional session comments, which post a summary when a session starts, finishes, or fails.</p>
+      </section>
+
+      <section id="on-the-phone">
+        <h2><span class="h-num">06a</span>On the phone</h2>
+        <p>The Jira tab is available on the phone when the host supports the phone panel flag. The panel is responsive: filters + presets stack vertically and shortcut buttons are at least 44px for thumb reach. Pull-to-refresh and bottom-sheet peek follow the same overlay and storage patterns as desktop.</p>
+        <h3>Verify the phone tab</h3>
+        <ol>
+          <li><strong>QR pair</strong> — In OpenChamber Home or Anywhere on desktop, open Settings → Devices → Pair phone and scan the QR. Private Relay must be allowed if prompted. Confirm the phone shows the same workspace.</li>
+          <li><strong>Workspace panel tabs order</strong> — On the phone, open Settings → General → Workspace panel tabs and drag Jira after Work status. The host shows tabs in that order; quit and reopen the workspace if the tab does not appear.</li>
+          <li><strong>Open in Jira fallback</strong> — On the phone, opening an issue uses <code>host.openUrl</code> to the browser and shows a toast “Open in Jira (browser)” — the same as Mini Chat / VS Code. If the tab never appears, the host is &lt;2.10.0 or lacks the phone flag; use the browser fallback — see <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a>.</li>
+        </ol>
+        <div class="callout info">
+          <span class="callout-title">Phone tab gate</span>
+          <p>Manifest <code>panel.mobile: true</code> and <code>panel/index.html</code> viewport are required for the host to show the tab on phone. Without them the responsive CSS alone is not enough — the tab will not appear.</p>
+        </div>
+        <h3>Thumb workflow — swipe, pull, bottom-sheet, offline</h3>
+        <p>On the phone, <strong>swipe right</strong> on a list row opens a bottom-sheet with the state picker preview (no Jira write; gated toast when <code>stateUpdate</code> missing), <strong>swipe left</strong> shows the assign-to-me preview (gated on assignee cap, fallback chip). Haptics via <code>navigator.vibrate(20)</code> with no-op fallback; 80px threshold, 44px target. <strong>Pull-to-refresh</strong> on the list when at top reuses the 5m <code>inboxCache</code> + 1m dedup (skips when <code>document.hidden</code> or within 60s; 429 3×10s via inbox wave).</p>
+        <p><strong>Offline queue</strong> — the <strong>+ New issue</strong> button (≥44px) stores <code>{containerId, summary, priority, assignee, createdAt}</code> to <code>host.storage</code> <code>offlineQueueKey(account)</code> as a JSON array (50-cap, evict oldest; quota → in-memory Map fallback). <strong>Sync</strong> iterates the queue when online; a 400 shows <code>field+id</code> with “Fix and retry”, no duplicate on 429 via <code>syncAttemptId</code>. No write without explicit Sync click.</p>
+        <p><strong>Add to Calendar</strong> — when an issue has a due date, <strong>Add to Calendar</strong> opens an all-day Google Calendar intent (<code>YYYYMMDD/YYYYMMDD+1</code>, not <code>T00:00:00Z</code>) with the issue title.</p>
+        <div class="callout">
+          <span class="callout-title">Offline queue is best-effort, per-account</span>
+          <p>Stored in <code>host.storage</code> under <code>jira:offline-queue:${'{'}account{'}'}</code>. When <code>host.storage</code> throws (quota), the queue degrades to an in-memory Map for the session. On next online <strong>Sync</strong>, the queue is iterated; 400 errors surface <code>field+id</code> with “Fix and retry”, 429 keeps the entry without duplicating it.</p>
+        </div>
       </section>
 
       <section id="find-link">
