@@ -102,6 +102,46 @@ export const stateOptionsOf = (stateFilters: readonly string[]): Array<{ id: str
     .map((id) => ({ id, label: labels[id] ?? id }));
 };
 
+export const PRESET_DEFS = [
+  { id: 'my-open', label: 'My open', people: 'me', state: 'open', jql: null as string | null },
+  { id: 'in-progress', label: 'In progress', people: 'me', state: 'in-progress', jql: null as string | null },
+  { id: 'my-bugs', label: 'My bugs', people: 'me', state: 'open', query: 'bug', jql: 'assignee = currentUser() AND issuetype = Bug' as string | null },
+] as const;
+
+export type PresetId = (typeof PRESET_DEFS)[number]['id'];
+
+export type PresetFilters = {
+  people: string;
+  state: string;
+  query?: string | null;
+  jql: string | null;
+};
+
+export const presetToFilters = (id: string): PresetFilters => {
+  const found = PRESET_DEFS.find((p) => p.id === id);
+  if (!found) throw new Error(`Unknown preset: ${id}`);
+  return {
+    people: found.people,
+    state: found.state,
+    query: (found as { query?: string | null }).query ?? null,
+    jql: (found.jql ?? null) as string | null,
+  };
+};
+
+export const PRESET_LABELS: ReadonlySet<string> = new Set(PRESET_DEFS.map((p) => p.label));
+
+export const recentKey = (accountName: string | null): string => `jira:recent:${accountName ?? 'anon'}`;
+
+export const shouldStoreRecent = (value: string): boolean => {
+  const t = value.trim();
+  return t.length > 0 && t.length <= 100 && !PRESET_LABELS.has(t);
+};
+
+export const dedupeRecent = (list: string[], value: string): string[] => {
+  const filtered = list.filter((v) => v !== value);
+  return [value, ...filtered].slice(0, 3);
+};
+
 /** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global (`/g`) for `String#match` scanning; do not use with `RegExp#test` without resetting `lastIndex = 0`. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
 export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
 
