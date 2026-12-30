@@ -153,7 +153,7 @@ const COMMENT_PRE_CAP = 65_536;
 const TOTAL_CAP = 950_000;
 
 export const summarizeForChat = (item: GuestTrackerItem): string => {
-  const escapedTitle = (item.title ?? '').replace(/[*_`~]/g, '\\$&');
+  const escapedTitle = (item.title ?? '').replace(/\\/g, '\\\\').replace(/[*_`~]/g, '\\$&');
   const header = `**${item.identifier} · ${escapedTitle}**`;
   const meta: string[] = [];
   if (item.state?.name) meta.push(item.state.name);
