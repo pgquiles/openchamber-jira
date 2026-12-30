@@ -102,7 +102,11 @@ export const stateOptionsOf = (stateFilters: readonly string[]): Array<{ id: str
     .map((id) => ({ id, label: labels[id] ?? id }));
 };
 
+/** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global; for scanning display text. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
 export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+
+/** Single-key validator in uppercase form; shared by `detectKeys` and hover guards. */
+export const KEY_RE = /^[A-Z][A-Z0-9]+-\d+$/;
 
 export const detectKeys = (text: string): string[] => {
   if (typeof text !== 'string' || text === '') return [];
@@ -111,9 +115,7 @@ export const detectKeys = (text: string): string[] => {
   const out: string[] = [];
   for (const raw of candidates) {
     const up = raw.toUpperCase();
-    // Filter via issueKeyRe pattern: must be key-number format
-    // Use non-global test to avoid lastIndex side-effects.
-    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(up)) continue;
+    if (!KEY_RE.test(up)) continue;
     if (!seen.has(up)) {
       seen.add(up);
       out.push(up);
@@ -136,6 +138,9 @@ export const branchSlugOf = (title: string): string => {
   }
   return slug;
 };
+
+export const branchHintFor = (item: Pick<GuestTrackerItem, 'identifier' | 'title'>): string =>
+  `feature/${item.identifier}-${branchSlugOf(item.title ?? '')}`;
 
 export type PreviewCache = {
   fetch: (key: string) => Promise<GuestTrackerItem | null>;

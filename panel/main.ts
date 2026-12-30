@@ -14,7 +14,16 @@ import {
   mountSpinner,
 } from '@openchamber/sdk/ui';
 
-import { createPreviewCache, detectKeys, PEOPLE_OPTIONS, detailRows, rowOf, stateOptionsOf } from './view.ts';
+import {
+  branchHintFor,
+  createPreviewCache,
+  detectKeys,
+  KEY_RE,
+  PEOPLE_OPTIONS,
+  detailRows,
+  rowOf,
+  stateOptionsOf,
+} from './view.ts';
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -37,6 +46,25 @@ const previewCache = createPreviewCache((id) => host.tracker.get(id), 60_000);
 const statusCard = document.createElement('div');
 const listCard = document.createElement('div');
 const detailCard = document.createElement('div');
+
+const copyBranch = async (): Promise<void> => {
+  if (!selected) return;
+  const hint = branchHintFor(selected);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(hint);
+      return;
+    }
+    throw new Error('no clipboard');
+  } catch {
+    void host.compose({ text: hint });
+  }
+};
+
+const openIssue = (): void => {
+  if (!connected) return;
+  if (selected?.url) void host.openUrl(selected.url);
+};
 
 const el = (tag: string, className?: string): HTMLElement => {
   const node = document.createElement(tag);
@@ -181,7 +209,7 @@ const attachHoverPreview = (): void => {
     const target = (event.target as HTMLElement).closest('.oc-sdk-row') as HTMLElement | null;
     if (!target) return;
     const key = target.querySelector('.oc-sdk-row-lead')?.textContent?.trim() ?? null;
-    if (!key || !/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return;
+    if (!key || !KEY_RE.test(key)) return;
     if (currentHoverKey === key) return;
     currentHoverKey = key;
     if (hoverTimer) clearTimeout(hoverTimer);
@@ -217,6 +245,23 @@ moreButton.update({ disabled: true });
 detailCard.className = 'oc-detail';
 detailCard.classList.add('oc-hidden');
 shell.append(detailCard);
+
+document.addEventListener('keydown', (event) => {
+  // Shortcuts: Ctrl/Cmd+Shift+O (open issue) and Ctrl/Cmd+Shift+C (copy branch)
+  // Guarded to detail-visible only; Shift+O/C do not clash with Ctrl/Cmd+K B.
+  const mod = event.ctrlKey || event.metaKey;
+  if (!mod || !event.shiftKey) return;
+  if (!selected || detailCard.classList.contains('oc-hidden')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'o') {
+    if (!connected || !selected.url) return;
+    event.preventDefault();
+    openIssue();
+  } else if (key === 'c') {
+    event.preventDefault();
+    void copyBranch();
+  }
+});
 
 const refresh = () => void reload();
 
@@ -288,6 +333,30 @@ const paintDetail = (): void => {
     value.textContent = row.value;
     line.append(label, value);
     rows.append(line);
+  }
+  {
+    const hint = branchHintFor(selected);
+    const branchLine = el('div', 'oc-row');
+    const branchLabel = el('span', 'oc-label');
+    branchLabel.textContent = 'Branch';
+    const branchValue = el('span', 'oc-value');
+    branchValue.style.display = 'inline-flex';
+    branchValue.style.alignItems = 'center';
+    branchValue.style.gap = '6px';
+    branchValue.style.justifyContent = 'flex-end';
+    const hintText = el('span');
+    hintText.textContent = hint;
+    hintText.style.overflowWrap = 'anywhere';
+    const copyWrap = el('span');
+    mountButton(copyWrap, {
+      label: 'Copy',
+      variant: 'ghost',
+      size: 'xs',
+      onClick: () => void copyBranch(),
+    });
+    branchValue.append(hintText, copyWrap);
+    branchLine.append(branchLabel, branchValue);
+    rows.append(branchLine);
   }
   detailCard.append(rows);
   const actions = el('div', 'oc-actions');
