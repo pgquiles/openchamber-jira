@@ -231,6 +231,40 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
   return out;
 };
 
+export type PaletteItem = { id: string; label: string; action: string };
+
+/** One entry per detail action + per preset, with exact button labels. No new strings. */
+export const paletteItems = (): PaletteItem[] => {
+  const base: PaletteItem[] = [
+    { id: 'linkToChat', label: 'Link to chat', action: 'linkToChat' },
+    { id: 'openIssue', label: 'Open issue', action: 'openIssue' },
+    { id: 'copyBranch', label: 'Copy', action: 'copyBranch' },
+    { id: 'startWork', label: 'Start work', action: 'startWork' },
+    { id: 'summarizeToChat', label: 'Summarize to chat', action: 'summarizeToChat' },
+  ];
+  for (const p of PRESET_DEFS) {
+    base.push({ id: `preset:${p.id}`, label: p.label, action: `preset:${p.id}` });
+  }
+  return base;
+};
+
+/** Filter palette items by typed prefix (case-insensitive substring of label/id). */
+export const filterPaletteItems = (prefix: string, items: PaletteItem[] = paletteItems()): PaletteItem[] => {
+  const q = prefix.trim().toLowerCase();
+  if (q === '') return items;
+  return items.filter((it) => it.label.toLowerCase().includes(q) || it.id.toLowerCase().includes(q));
+};
+
+/** Next focused index clamped to list bounds; returns -1 when list empty, else 0..length-1. */
+export const nextFocusedIndex = (current: number, dir: 1 | -1, length: number): number => {
+  if (length === 0) return -1;
+  if (current < 0) return dir === 1 ? 0 : length - 1;
+  const next = current + dir;
+  if (next < 0) return 0;
+  if (next >= length) return length - 1;
+  return next;
+};
+
 export const createPreviewCache = (
   get: (id: string) => Promise<{ connected: false } | { connected: true; item: GuestTrackerItem | null }>,
   ttlMs = 60_000,

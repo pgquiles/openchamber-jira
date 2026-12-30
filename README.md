@@ -153,6 +153,11 @@ credential never reaches the page, and it follows the active account. The
 people filters are the contract's three — Assigned, Created, Anyone; Jira's
 Watching filter would need the tracker contract to grow.
 
+**Keyboard.** `ArrowUp`/`ArrowDown` to move, `Enter` to peek, `Esc` to close,
+`Tab` to cycle, `/` to open palette (`Link to chat`, `Open issue`, `Copy`,
+`Start work`, `Summarize to chat` + presets), `Ctrl`/`Cmd`+`Shift`+`O`/`C`/`S`
+still open/copy/start — see [docs → Where Jira appears](https://pgquiles.github.io/openchamber-jira/docs.html#using).
+
 ## Authentication and SSO
 
 This extension uses HTTP Basic auth: your Atlassian account email plus an API

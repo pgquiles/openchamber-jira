@@ -19,7 +19,10 @@ import {
   createPreviewCache,
   dedupeRecent,
   detectKeys,
+  filterPaletteItems,
   KEY_RE,
+  nextFocusedIndex,
+  paletteItems,
   PEOPLE_OPTIONS,
   detailRows,
   PRESET_DEFS,
@@ -118,6 +121,15 @@ style.textContent = `
   .oc-jql-actions { display: flex; gap: 8px; }
   .oc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .oc-recents { display: flex; flex-wrap: wrap; gap: 6px; }
+  .oc-palette-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.2); z-index: 90; display: flex; align-items: flex-start; justify-content: center; padding-top: 72px; }
+  .oc-palette { background: var(--oc-surface, #fff); border: 1px solid var(--oc-border, #ddd); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); width: 360px; max-height: 360px; overflow: hidden; display: flex; flex-direction: column; }
+  .oc-palette-input { padding: 8px 12px; border: none; border-bottom: 1px solid var(--oc-border, #ddd); font-size: 13px; outline: none; }
+  .oc-palette-list { overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .oc-palette-row { padding: 6px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .oc-palette-row:hover { background: var(--oc-hover, #f2f2f2); }
+  .oc-palette-row.oc-palette-selected { background: var(--oc-hover, #f2f2f2); font-weight: 600; }
+  .oc-palette-empty { padding: 8px; font-size: 12px; opacity: 0.6; text-align: center; }
+  .oc-palette-hint { padding: 4px 8px; font-size: 11px; opacity: 0.6; }
 `;
 document.head.append(style);
 
@@ -439,25 +451,456 @@ detailCard.className = 'oc-detail';
 detailCard.classList.add('oc-hidden');
 shell.append(detailCard);
 
-document.addEventListener('keydown', (event) => {
-  // Shortcuts: Ctrl/Cmd+Shift+O (open issue), Ctrl/Cmd+Shift+C (copy branch), Ctrl/Cmd+Shift+S (start work)
-  // Guarded to detail-visible only; Shift+O/C/S do not clash with Ctrl/Cmd+K B.
-  if (event.altKey) return;
-  const mod = event.ctrlKey || event.metaKey;
-  if (!mod || !event.shiftKey) return;
-  if (!selected || detailCard.classList.contains('oc-hidden')) return;
-  const key = event.key.toLowerCase();
-  if (key === 'o') {
-    if (!connected || !selected.url) return;
-    event.preventDefault();
+// ---- Keyboard nav + palette (single document keydown listener, reusable overlay stack) ----
+let focusedIndex = -1;
+let paletteOpen = false;
+let paletteFilter = '';
+let paletteSelectedIndex = 0;
+let paletteOverlayEl: HTMLElement | null = null;
+let paletteInputEl: HTMLInputElement | null = null;
+
+type OverlayEntry = { id: string; element: HTMLElement; close: () => void };
+let overlayStack: OverlayEntry[] = [];
+
+const getSearchInput = (): HTMLInputElement | null => {
+  // mountSearchField renders input inside filters; query it
+  const input = filters.querySelector('input') as HTMLInputElement | null;
+  return input;
+};
+
+const focusSearch = (): void => {
+  const input = getSearchInput();
+  if (input) {
+    input.focus();
+    return;
+  }
+  // fallback: focus shell
+  (shell as HTMLElement).focus();
+};
+
+const isInputTarget = (target: EventTarget | null): boolean => {
+  if (target instanceof HTMLInputElement) return true;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  // Also treat select as input-like for palette guard
+  if (target instanceof HTMLSelectElement) return true;
+  return false;
+};
+
+const closeTopOverlay = (): boolean => {
+  const top = overlayStack[overlayStack.length - 1];
+  if (!top) return false;
+  try {
+    top.close();
+  } catch {}
+  return true;
+};
+
+const pushOverlay = (entry: OverlayEntry): void => {
+  overlayStack.push(entry);
+  document.body.append(entry.element);
+};
+
+const popOverlay = (id: string): void => {
+  const idx = overlayStack.findIndex((e) => e.id === id);
+  if (idx === -1) return;
+  const [removed] = overlayStack.splice(idx, 1);
+  try {
+    removed?.element.remove();
+  } catch {}
+};
+
+// Palette helpers
+const getPaletteFiltered = (): ReturnType<typeof filterPaletteItems> => {
+  return filterPaletteItems(paletteFilter, paletteItems());
+};
+
+const renderPalette = (): void => {
+  if (!paletteOverlayEl) return;
+  const listEl = paletteOverlayEl.querySelector('.oc-palette-list') as HTMLElement | null;
+  const emptyEl = paletteOverlayEl.querySelector('.oc-palette-empty') as HTMLElement | null;
+  if (!listEl) return;
+  const filtered = getPaletteFiltered();
+  // clamp selection
+  if (filtered.length === 0) paletteSelectedIndex = -1;
+  else if (paletteSelectedIndex < 0) paletteSelectedIndex = 0;
+  else if (paletteSelectedIndex >= filtered.length) paletteSelectedIndex = filtered.length - 1;
+
+  listEl.replaceChildren();
+  if (emptyEl) emptyEl.style.display = filtered.length === 0 ? '' : 'none';
+  for (let i = 0; i < filtered.length; i++) {
+    const item = filtered[i]!;
+    const row = el('div', 'oc-palette-row');
+    if (i === paletteSelectedIndex) row.classList.add('oc-palette-selected');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', i === paletteSelectedIndex ? 'true' : 'false');
+    row.tabIndex = i === paletteSelectedIndex ? 0 : -1;
+    const labelSpan = el('span');
+    labelSpan.textContent = item.label;
+    const idSpan = el('span');
+    idSpan.textContent = item.id;
+    idSpan.style.opacity = '0.5';
+    idSpan.style.fontSize = '11px';
+    row.append(labelSpan, idSpan);
+    row.addEventListener('click', () => {
+      paletteSelectedIndex = i;
+      void executePaletteAction(item.id);
+    });
+    listEl.append(row);
+  }
+  // ensure selected visible
+  const selectedRow = listEl.querySelector('.oc-palette-selected') as HTMLElement | null;
+  selectedRow?.scrollIntoView({ block: 'nearest' });
+};
+
+const executePaletteAction = async (id: string): Promise<void> => {
+  // close first to return focus correctly, then dispatch
+  closePalette(true);
+  if (id.startsWith('preset:')) {
+    const presetId = id.slice('preset:'.length);
+    applyPreset(presetId);
+    return;
+  }
+  if (id === 'linkToChat') {
+    if (!selected) return;
+    if (!connected) return;
+    const item = selected;
+    void host.attach({
+      providerId: item.provider,
+      id: item.identifier,
+      title: item.title,
+      url: item.url,
+      kind: 'issue',
+    }).catch(() => {
+      void host.compose({ text: item.url, mode: 'append' });
+    });
+    return;
+  }
+  if (id === 'openIssue') {
+    if (!connected || !selected?.url) return;
     openIssue();
-  } else if (key === 'c') {
-    event.preventDefault();
+    return;
+  }
+  if (id === 'copyBranch') {
+    if (!selected) return;
     void copyBranch();
-  } else if (key === 's') {
+    return;
+  }
+  if (id === 'startWork') {
     if (!connected || !selected) return;
-    event.preventDefault();
     void startWork();
+    return;
+  }
+  if (id === 'summarizeToChat') {
+    if (!selected) return;
+    const item = selected;
+    const text = summarizeForChat(item);
+    void host.compose({ text, mode: 'append' }).catch(() => {
+      void host.attach({
+        providerId: item.provider,
+        id: item.identifier,
+        title: item.title,
+        url: item.url,
+        kind: 'issue',
+      }).catch(() => {
+        void host.toast({ kind: 'error', message: 'Could not insert summary' }).catch(() => {});
+      });
+    });
+    return;
+  }
+};
+
+const openPalette = (): void => {
+  if (paletteOpen) return;
+  paletteOpen = true;
+  paletteFilter = '';
+  paletteSelectedIndex = 0;
+  const overlay = el('div', 'oc-palette-overlay');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'Command palette');
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closePalette(true);
+  });
+  const panel = el('div', 'oc-palette');
+  panel.setAttribute('role', 'listbox');
+  panel.setAttribute('aria-label', 'Palette items');
+  const input = document.createElement('input');
+  input.className = 'oc-palette-input';
+  input.placeholder = 'Type to filter palette…';
+  input.setAttribute('aria-label', 'Filter palette');
+  input.addEventListener('input', () => {
+    paletteFilter = input.value;
+    paletteSelectedIndex = 0;
+    renderPalette();
+  });
+  input.addEventListener('keydown', (e) => {
+    // Allow palette input to handle Enter/Esc/Arrow without bubbling to document handler twice
+    // But we let document handler also handle; stopPropagation to avoid double handling of '/' and Tab
+    if (e.key === 'Escape' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab') {
+      // let document handler manage navigation; prevent input default where needed
+      // but we handle Tab trap specially
+    }
+  });
+  panel.append(input);
+  const hint = el('div', 'oc-palette-hint');
+  hint.textContent = 'ArrowUp/Down to move, Enter to run, Esc to close, Tab to cycle';
+  panel.append(hint);
+  const listEl = el('div', 'oc-palette-list');
+  panel.append(listEl);
+  const emptyEl = el('div', 'oc-palette-empty');
+  emptyEl.textContent = 'No matches';
+  emptyEl.style.display = 'none';
+  panel.append(emptyEl);
+  overlay.append(panel);
+  paletteOverlayEl = overlay;
+  paletteInputEl = input;
+  pushOverlay({ id: 'palette', element: overlay, close: () => closePalette(false) });
+  renderPalette();
+  // focus input after append
+  requestAnimationFrame(() => input.focus());
+};
+
+const closePalette = (returnFocus: boolean): void => {
+  if (!paletteOpen && !paletteOverlayEl) return;
+  paletteOpen = false;
+  paletteFilter = '';
+  paletteSelectedIndex = 0;
+  if (paletteOverlayEl) {
+    popOverlay('palette');
+    try {
+      paletteOverlayEl.remove();
+    } catch {}
+    paletteOverlayEl = null;
+    paletteInputEl = null;
+  } else {
+    // ensure stack cleaned
+    const idx = overlayStack.findIndex((e) => e.id === 'palette');
+    if (idx !== -1) overlayStack.splice(idx, 1);
+  }
+  if (returnFocus) focusSearch();
+};
+
+const closeDetail = (): void => {
+  if (!selected) {
+    // just focus search even if no selection
+    focusSearch();
+    return;
+  }
+  selected = null;
+  paintDetail();
+  paintList();
+  focusSearch();
+};
+
+// Central key router — single document keydown listener (reusable for T2 lightbox/inbox)
+document.addEventListener('keydown', (event) => {
+  // Preserve altKey guard so Ctrl/Cmd+Shift+O/C/S unchanged and no collision
+  if (event.altKey) return;
+
+  // 1) Palette-open handling (highest priority, must trap focus)
+  if (paletteOpen) {
+    const filtered = getPaletteFiltered();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePalette(true);
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (filtered.length === 0) return;
+      paletteSelectedIndex = Math.min(filtered.length - 1, paletteSelectedIndex + 1);
+      renderPalette();
+      // focus selected row for a11y
+      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
+      sel?.focus();
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (filtered.length === 0) return;
+      paletteSelectedIndex = Math.max(0, paletteSelectedIndex - 1);
+      renderPalette();
+      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
+      sel?.focus();
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const chosen = filtered[paletteSelectedIndex];
+      if (chosen) void executePaletteAction(chosen.id);
+      return;
+    }
+    if (event.key === 'Tab') {
+      // Cycle through palette rows -> search field
+      // If palette has rows, Tab cycles within palette then to search
+      event.preventDefault();
+      if (filtered.length === 0) {
+        closePalette(true);
+        return;
+      }
+      // Simple: Tab advances palette selection, Shift+Tab reverses
+      if (event.shiftKey) {
+        paletteSelectedIndex = paletteSelectedIndex <= 0 ? filtered.length - 1 : paletteSelectedIndex - 1;
+      } else {
+        paletteSelectedIndex = paletteSelectedIndex >= filtered.length - 1 ? 0 : paletteSelectedIndex + 1;
+      }
+      renderPalette();
+      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
+      sel?.focus();
+      return;
+    }
+    // For typing, let input handle it; do not close palette on other keys
+    // But if user types printable char, palette filter updates via input event
+    return;
+  }
+
+  // 2) Preserve Ctrl/Cmd+Shift+O/C/S shortcuts (must stay before general nav)
+  // Guarded to detail-visible only; Shift+O/C/S do not clash with Ctrl/Cmd+K B.
+  {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.shiftKey) {
+      if (selected && !detailCard.classList.contains('oc-hidden')) {
+        const key = event.key.toLowerCase();
+        if (key === 'o') {
+          if (!connected || !selected.url) return;
+          event.preventDefault();
+          openIssue();
+          return;
+        } else if (key === 'c') {
+          event.preventDefault();
+          void copyBranch();
+          return;
+        } else if (key === 's') {
+          if (!connected || !selected) return;
+          event.preventDefault();
+          void startWork();
+          return;
+        }
+      }
+      // If mod+shift but not handled (e.g. no detail), do not treat as nav — return
+      // to avoid Arrow/Tab handling with modifiers
+      return;
+    }
+  }
+
+  // Helper: is target an input-like element?
+  const target = event.target as HTMLElement | null;
+  const isInput = isInputTarget(target);
+
+  // 3) General palette trigger: "/" when not in input
+  if (event.key === '/' && !isInput) {
+    // Do not trigger when typing in search or other input
+    event.preventDefault();
+    openPalette();
+    return;
+  }
+
+  // 4) Esc: hide palette/detail and return focus to searchField
+  if (event.key === 'Escape' || event.key === 'Esc') {
+    // If palette was open we already handled above; here handle detail/sample
+    // Search field's own Escape (clear) is handled by SDK mountSearchField internally;
+    // we only handle when not in palette
+    if (paletteOpen) {
+      event.preventDefault();
+      closePalette(true);
+      return;
+    }
+    // Close detail if visible, else just focus search
+    if (selected && !detailCard.classList.contains('oc-hidden')) {
+      event.preventDefault();
+      closeDetail();
+      return;
+    }
+    // Even when no detail, Esc should focus search and not leak to body
+    if (!isInput) {
+      event.preventDefault();
+      focusSearch();
+      return;
+    }
+    // When in input, let SDK clear first; we still ensure focus stays on input
+    return;
+  }
+
+  // 5) Arrow navigation over items — only when not in input (allow list to handle itself when focused)
+  // But we want ArrowUp/Down to update list.update({selectedId}) without fetching
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !isInput) {
+    if (items.length === 0) {
+      // Must not trap focus or throw when items=[] or host.onConnection(false)
+      return;
+    }
+    event.preventDefault();
+    const dir = event.key === 'ArrowDown' ? 1 : -1;
+    focusedIndex = nextFocusedIndex(focusedIndex, dir, items.length);
+    // Update visual selection without fetching
+    paintList();
+    // Ensure list element is focusable for screen reader
+    const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
+    listEl?.focus();
+    return;
+  }
+
+  // Home/End also useful for accessibility (optional)
+  if ((event.key === 'Home' || event.key === 'End') && !isInput) {
+    if (items.length === 0) return;
+    event.preventDefault();
+    focusedIndex = event.key === 'Home' ? 0 : items.length - 1;
+    paintList();
+    const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
+    listEl?.focus();
+    return;
+  }
+
+  // 6) Enter: peek selected focused item
+  if (event.key === 'Enter' && !isInput) {
+    if (focusedIndex >= 0 && focusedIndex < items.length) {
+      const id = items[focusedIndex]!.identifier;
+      event.preventDefault();
+      void selectItem(id);
+      return;
+    }
+    // If palette row focused, already handled? But when not in palette, Enter on list's activeId
+    // SDK list already handles Enter via its own handler when focus is inside list; we leave it
+    return;
+  }
+
+  // 7) Tab cycling: overlay→first button→search
+  if (event.key === 'Tab' && !isInput) {
+    // When detail visible, cycle between first button and search
+    const detailVisible = !detailCard.classList.contains('oc-hidden');
+    if (detailVisible) {
+      const buttons = Array.from(detailCard.querySelectorAll('button')) as HTMLElement[];
+      const searchInput = getSearchInput();
+      const focusables: HTMLElement[] = [...buttons];
+      if (searchInput) focusables.push(searchInput);
+      // Also include list if it exists
+      const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
+      if (listEl) focusables.unshift(listEl);
+      if (focusables.length === 0) return;
+      const active = document.activeElement as HTMLElement | null;
+      let idx = focusables.findIndex((el) => el === active);
+      // If focus not in our cycle, start at 0
+      if (idx === -1) {
+        event.preventDefault();
+        focusables[0]!.focus();
+        return;
+      }
+      event.preventDefault();
+      if (event.shiftKey) {
+        idx = idx <= 0 ? focusables.length - 1 : idx - 1;
+      } else {
+        idx = idx >= focusables.length - 1 ? 0 : idx + 1;
+      }
+      focusables[idx]!.focus();
+      return;
+    }
+    // When no detail, Tab should go to search or list, not leak to body
+    // Ensure at least focus stays within panel
+    const searchInput = getSearchInput();
+    if (searchInput && document.activeElement === document.body) {
+      event.preventDefault();
+      searchInput.focus();
+      return;
+    }
   }
 });
 
@@ -483,6 +926,9 @@ host.onConnection((connection) => {
     cursor = null;
     hasMore = false;
     selected = null;
+    focusedIndex = -1;
+    // close palette if open when disconnecting
+    if (paletteOpen) closePalette(false);
     paintList();
     paintDetail();
   } else {
@@ -506,9 +952,19 @@ const paintStatus = (): void => {
 };
 
 const paintList = (): void => {
+  // Clamp focusedIndex to current items; -1 means no keyboard focus yet
+  if (items.length === 0) {
+    focusedIndex = -1;
+  } else if (focusedIndex >= items.length) {
+    focusedIndex = items.length - 1;
+  } else if (focusedIndex < -1) {
+    focusedIndex = -1;
+  }
+  const focusedId = focusedIndex >= 0 && focusedIndex < items.length ? (items[focusedIndex]!.identifier) : null;
+  const displayId = focusedId ?? selected?.identifier ?? null;
   list.update({
     items: items.map((item) => rowOf(item)),
-    selectedId: selected?.identifier ?? null,
+    selectedId: displayId,
   });
   moreButton.update({ disabled: !hasMore || loading, loading });
 };
@@ -664,6 +1120,7 @@ const read = async (append: boolean): Promise<void> => {
 
 const reload = async (): Promise<void> => {
   selected = null;
+  focusedIndex = -1;
   paintDetail();
   await read(false);
 };
@@ -671,6 +1128,9 @@ const reload = async (): Promise<void> => {
 const loadMore = (): Promise<void> => read(true);
 
 const selectItem = async (identifier: string): Promise<void> => {
+  // sync focusedIndex to the chosen id for consistent arrow continuation
+  const idx = items.findIndex((it) => it.identifier === identifier);
+  if (idx !== -1) focusedIndex = idx;
   paintList();
   try {
     const answer = await host.tracker.get(identifier);
@@ -681,6 +1141,11 @@ const selectItem = async (identifier: string): Promise<void> => {
     }
   } catch {
     selected = null;
+  }
+  // keep focusedIndex in sync with new selected if needed
+  if (selected) {
+    const selIdx = items.findIndex((it) => it.identifier === selected!.identifier);
+    if (selIdx !== -1) focusedIndex = selIdx;
   }
   paintDetail();
   paintList();
