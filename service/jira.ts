@@ -283,6 +283,7 @@ const stateCondition = (state: string): string | null => {
     case 'open':
       return 'statusCategory != Done';
     case 'all':
+    case 'any':
       return null;
     case 'todo':
       return 'statusCategory = "To Do"';

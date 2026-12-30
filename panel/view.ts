@@ -6,6 +6,9 @@ import type {
   GuestTrackerItemSummary,
 } from '@openchamber/sdk';
 
+import { isImageMime } from '../lib/is-image-mime.ts';
+export { isImageMime };
+
 export type PanelTone = 'neutral' | 'primary' | 'info' | 'success' | 'warning' | 'error';
 
 /** The state badge tone per category, the way the board colors them. */
@@ -64,6 +67,89 @@ export const rowOf = (item: GuestTrackerItemSummary, now: number = Date.now()): 
   },
 });
 
+export type AttachmentSummary = {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  url: string; // Jira URL for host.openUrl fallback (direct, never for <img>)
+  proxyUrl: string; // service proxy URL for blob fetch (pinned, never direct Jira for <img>)
+  thumbUrl: string | null; // proxyUrl if image, else null (kept for compat)
+  instance: string; // origin base for x-jira-instance header
+};
+
+const instanceBaseOf = (url: string | null | undefined): string => {
+  if (typeof url !== 'string' || url === '') return '';
+  try {
+    return new URL(url).origin.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+};
+
+export const attachmentSummaries = (item: GuestTrackerItem): AttachmentSummary[] => {
+  const fields = item.fields ?? [];
+  const out: AttachmentSummary[] = [];
+  const origin = instanceBaseOf(item.url);
+  for (const field of fields) {
+    if (!field.id.startsWith('attachment:')) continue;
+    const id = field.id.slice('attachment:'.length);
+    if (!id) continue;
+    const filename = field.label || 'attachment';
+    const parts = field.value.trim().split(/\s+/);
+    const mime = parts[0] ?? 'application/octet-stream';
+    const size = Number(parts[1]) || 0;
+    // Jira URL for fallback openUrl only; proxyUrl for <img> via pinned service
+    const jiraUrl = origin ? `${origin}/rest/api/3/attachment/content/${encodeURIComponent(id)}` : `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+    const proxyUrl = `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+    const thumbViaProxy = isImageMime(mime) ? proxyUrl : null;
+    out.push({ id, filename, mime, size, url: jiraUrl, proxyUrl, thumbUrl: thumbViaProxy, instance: origin });
+  }
+  return out;
+};
+
+/** Fetch an attachment via the pinned service proxy → blob URL.
+ *  Auth is host-injected Bearer via the outbound proxy (service/main.ts
+ *  outbound().request(handle) with call.instance pinning); the panel only
+ *  sends `x-jira-instance` so the service can look up the handle from its
+ *  instanceHandleCache populated on every tracker POST. If the service
+ *  restarted, the cache is empty and the first thumb gets
+ *  400 "unknown instance — retry after tracker call"; this function retries
+ *  once after 200 ms (by then a tracker call often repopulates the cache).
+ *  Uses GET /rest/api/3/attachment/content/{id} with x-jira-instance header
+ *  (service looks up handle from instance->handle cache, no new cap).
+ *  Returns a blob: URL that must be revoked by the caller, or null on 401/404.
+ *  Never sets <img>.src to a direct Jira URL. */
+export const fetchAttachmentBlobUrl = async (
+  id: string,
+  instance: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<string | null> => {
+  if (!id) return null;
+  const proxy = `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+  const doFetch = async (): Promise<Response> =>
+    fetcher(proxy, { headers: instance ? { 'x-jira-instance': instance } : {} }) as Promise<Response>;
+  try {
+    let res = await doFetch();
+    // 400 unknown instance — retry once after 200 ms (service cache may fill
+    // after a tracker call). Distinguishable from 401/404 which are final.
+    if (res.status === 400) {
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        res = await doFetch();
+      } catch {
+        return null;
+      }
+    }
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    // non-image mime still returns blob but caller should show link+mime; we still return blob for image path
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+};
+
 /** The item detail as label/value pairs, for the panel's peek section. */
 export const detailRows = (item: GuestTrackerItem): Array<{ label: string; value: string }> => {
   const rows: Array<{ label: string; value: string }> = [];
@@ -72,7 +158,13 @@ export const detailRows = (item: GuestTrackerItem): Array<{ label: string; value
   rows.push({ label: 'Priority', value: item.priority && item.priority !== 'none' ? item.priority : 'none' });
   rows.push({ label: 'Project', value: item.container?.name ?? '—' });
   rows.push({ label: 'Comments', value: count === 0 ? 'none' : String(count) });
+  // Attachments count row (if any), filtered from raw fields
+  const attachments = attachmentSummaries(item);
+  if (attachments.length > 0) {
+    rows.push({ label: 'Attachments', value: String(attachments.length) });
+  }
   for (const field of item.fields ?? []) {
+    if (field.id.startsWith('attachment:')) continue;
     rows.push({ label: field.label, value: field.value });
   }
   return rows;
@@ -231,6 +323,40 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
   return out;
 };
 
+export type PaletteItem = { id: string; label: string; action: string };
+
+/** One entry per detail action + per preset, with exact button labels. No new strings. */
+export const paletteItems = (): PaletteItem[] => {
+  const base: PaletteItem[] = [
+    { id: 'linkToChat', label: 'Link to chat', action: 'linkToChat' },
+    { id: 'openIssue', label: 'Open issue', action: 'openIssue' },
+    { id: 'copyBranch', label: 'Copy', action: 'copyBranch' },
+    { id: 'startWork', label: 'Start work', action: 'startWork' },
+    { id: 'summarizeToChat', label: 'Summarize to chat', action: 'summarizeToChat' },
+  ];
+  for (const p of PRESET_DEFS) {
+    base.push({ id: `preset:${p.id}`, label: p.label, action: `preset:${p.id}` });
+  }
+  return base;
+};
+
+/** Filter palette items by typed prefix (case-insensitive prefix of label/id). */
+export const filterPaletteItems = (prefix: string, items: PaletteItem[] = paletteItems()): PaletteItem[] => {
+  const q = prefix.trim().toLowerCase();
+  if (q === '') return items;
+  return items.filter((it) => it.label.toLowerCase().startsWith(q) || it.id.toLowerCase().startsWith(q));
+};
+
+/** Next focused index clamped to list bounds; returns -1 when list empty, else 0..length-1. */
+export const nextFocusedIndex = (current: number, dir: 1 | -1, length: number): number => {
+  if (length === 0) return -1;
+  if (current < 0) return dir === 1 ? 0 : length - 1;
+  const next = current + dir;
+  if (next < 0) return 0;
+  if (next >= length) return length - 1;
+  return next;
+};
+
 export const createPreviewCache = (
   get: (id: string) => Promise<{ connected: false } | { connected: true; item: GuestTrackerItem | null }>,
   ttlMs = 60_000,
@@ -256,6 +382,64 @@ export const createPreviewCache = (
     },
     clear(): void {
       cache.clear();
+    },
+  };
+};
+
+// ---- Inbox local-first helpers (Task 2 #85) ----
+export const INBOX_TABS = ['recent', 'assigned'] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+export const inboxFilters = (tab: InboxTab): { state: string; people: 'me' | 'any' | 'created'; priority: 'all'; containerId: null; query?: string | null } => {
+  if (tab === 'recent') {
+    // Recent = assigned or reported, but local-first reuses existing buildJql
+    // people=me + state:any gives "all assigned to me, sorted updated" — closest
+    // without watcher/mentions JQL (needs #81). Spec: keep per-account host.storage.
+    return { state: 'any', people: 'me', priority: 'all', containerId: null };
+  }
+  // assigned = currentUser() open
+  return { state: 'open', people: 'me', priority: 'all', containerId: null };
+};
+
+export const inboxBadgeKey = (account: string | null, tab?: string): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  if (typeof tab === 'string' && tab !== '') return `jira:inbox:read:${name}:${tab}`;
+  return `jira:inbox:read:${name}`;
+};
+
+export const inboxSeenKey = (account: string | null, tab?: string): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  if (typeof tab === 'string' && tab !== '') return `jira:inbox:seen:${name}:${tab}`;
+  return `jira:inbox:seen:${name}`;
+};
+
+export const getUnreadCount = (allIds: string[], readIds: string[]): number => {
+  if (allIds.length === 0) return 0;
+  const read = new Set(readIds);
+  let unread = 0;
+  for (const id of allIds) if (!read.has(id)) unread += 1;
+  return unread;
+};
+
+export type InboxCacheEntry = { items: GuestTrackerItemSummary[]; at: number };
+
+export const createInboxCache = (ttlMs = 5 * 60 * 1000) => {
+  const store = new Map<string, InboxCacheEntry>();
+  return {
+    get(key: string): InboxCacheEntry | null {
+      const entry = store.get(key);
+      if (!entry) return null;
+      if (Date.now() - entry.at > ttlMs) {
+        store.delete(key);
+        return null;
+      }
+      return entry;
+    },
+    set(key: string, value: InboxCacheEntry): void {
+      store.set(key, value);
+    },
+    clear(): void {
+      store.clear();
     },
   };
 };

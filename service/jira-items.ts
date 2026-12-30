@@ -27,6 +27,8 @@ import {
   truncate,
 } from './jira-api.ts';
 import { epicChildrenJql, epicLinkFieldId, isEpicIssueType, isIssueKey, mapPriorityName, mapStatusCategory, schemaCustomFieldId } from './jira.ts';
+import { isImageMime } from '../lib/is-image-mime.ts';
+export { isImageMime };
 
 const itemUrl = (instance: string, key: string): string => `${instance.replace(/\/+$/, '')}/browse/${seg(key)}`;
 
@@ -117,8 +119,41 @@ const commentOf = (comment: JiraComment, instance: string): TrackerProviderComme
   };
 };
 
-export const ISSUE_FIELDS = 'summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype';
+export const ISSUE_FIELDS = 'summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype,attachment';
 export const LIST_FIELDS = 'summary,status,priority,labels,assignee,project,updated';
+
+export type JiraAttachment = {
+  id?: unknown;
+  filename?: unknown;
+  mimeType?: unknown;
+  size?: unknown;
+  content?: unknown;
+  thumbnail?: unknown;
+};
+
+export const attachmentOf = (
+  issue: JiraIssue,
+  instance: string,
+): Array<{ id: string; filename: string; mime: string; size: number; url: string; thumbUrl: string | null }> => {
+  const raw = (issue.fields as Record<string, unknown> | undefined)?.attachment;
+  if (!Array.isArray(raw)) return [];
+  const base = instance.replace(/\/+$/, '');
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const rec = entry as Record<string, unknown>;
+    const id = textOf(rec.id);
+    if (!id) return [];
+    const filename = textOf(rec.filename) ?? 'attachment';
+    const mime = textOf(rec.mimeType) ?? 'application/octet-stream';
+    const sizeRaw = rec.size;
+    const size = typeof sizeRaw === 'number' ? sizeRaw : Number(sizeRaw) || 0;
+    const content = textOf(rec.content);
+    const thumb = textOf(rec.thumbnail);
+    const url = content ?? `${base}/rest/api/3/attachment/content/${seg(id)}`;
+    const thumbUrl = thumb ?? null;
+    return [{ id: truncate(id, 1_024), filename: truncate(filename, 256), mime: truncate(mime, 256), size, url: truncate(url, 2_048), thumbUrl: thumbUrl ? truncate(thumbUrl, 2_048) : null }];
+  });
+};
 
 /** The custom fields the tracker reads by schema id, discovered once per
  * site. Schema ids are stable where display names are localized. */
@@ -306,6 +341,24 @@ export const loadItem = async (call: Call, id: string, withComments: boolean): P
   if (truncated) item.childrenMore = true;
   const progress = progressOf(shown, truncated);
   if (progress) item.progress = progress;
+
+  // Attachments: encode as synthetic fields so panel can render thumbs + lightbox via proxy.
+  // The tracker schema allows arbitrary field ids; panel reconstructs URL from instance + id.
+  try {
+    const attachments = attachmentOf(issue, call.instance);
+    if (attachments.length > 0) {
+      const existing: TrackerProviderField[] = (item.fields ?? []) as TrackerProviderField[];
+      const capacity = Math.max(0, 20 - existing.length);
+      const attachmentFields: TrackerProviderField[] = attachments.slice(0, capacity).map((a) => ({
+        id: `attachment:${a.id}`,
+        label: truncate(a.filename, 128),
+        value: truncate(`${a.mime} ${a.size}`, 1_024),
+      }));
+      if (attachmentFields.length > 0) {
+        item.fields = [...existing, ...attachmentFields];
+      }
+    }
+  } catch {}
 
   if (withComments) {
     const answer = await api<{ comments?: JiraComment[] }>(

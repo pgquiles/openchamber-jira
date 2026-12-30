@@ -517,6 +517,12 @@ const readBody = (req: http.IncomingMessage): Promise<string> => new Promise((re
   req.on('error', reject);
 });
 
+// Instance -> handle cache for pinned attachment proxy.
+// Tracker calls (items.list/get) populate this; the panel's fetch then needs only
+// x-jira-instance, not x-jira-handle, so the 400 unreachable contract is fixed.
+// No new cap — still pinned to call.instance from a prior authed call.
+const instanceHandleCache = new Map<string, string>();
+
 const server = http.createServer((req, res) => {
   if (req.headers.authorization !== `Bearer ${serviceToken}`) {
     send(res, 401, { error: 'unauthorized' });
@@ -527,6 +533,62 @@ const server = http.createServer((req, res) => {
     send(res, 200, { ok: true });
     return;
   }
+  // Pinned proxy for attachment content: panel's thumbs/lightbox fetch
+  // through the outbound proxy, same auth pinning as other reads. No new
+  // tracker capability — this is a thin read under call.instance.
+  // The panel never sets <img src> directly to Jira; it fetches via this
+  // route and uses a blob URL, so CSP/auth stays pinned.
+  if (req.method === 'GET' && url.pathname.startsWith('/rest/api/3/attachment/content/')) {
+    const id = url.pathname.slice('/rest/api/3/attachment/content/'.length);
+    if (!id || /[?#]/.test(id)) {
+      send(res, 400, { error: 'bad attachment id' });
+      return;
+    }
+    const instanceHeader = req.headers['x-jira-instance'] as string | undefined;
+    const handleHeader = req.headers['x-jira-handle'] as string | undefined;
+    const instance = instanceHeader?.trim() || null;
+    // Prefer explicit handle header, else lookup cached handle for instance.
+    // Auth is still host-injected Bearer via the outbound proxy (no explicit
+    // token here); the service resolves the handle from prior tracker calls
+    // (instanceHandleCache) so the panel only needs x-jira-instance.
+    const handle = handleHeader?.trim() || (instance ? instanceHandleCache.get(instance) ?? null : null);
+    if (!instance) {
+      send(res, 400, { error: 'missing instance — set x-jira-instance' });
+      return;
+    }
+    if (!handle) {
+      // First thumb after service restart before any tracker call — cache empty.
+      // Client should retry after a tracker request repopulates instanceHandleCache.
+      send(res, 400, { error: 'unknown instance — retry after tracker call' });
+      return;
+    }
+    const call: Call = { instance, handle };
+    void (async () => {
+      try {
+        const response = await outbound().request(call.handle, {
+          method: 'GET',
+          path: `/rest/api/3/attachment/content/${seg(id)}`,
+          headers: { accept: 'image/*, application/octet-stream' },
+        });
+        if (response.status >= 400) {
+          send(res, response.status, { error: response.body.slice(0, 500) });
+          return;
+        }
+        // Preserve binary: host relays body as string; treat as binary (latin1) bytes
+        // to avoid utf8 corruption of image data. Content-Length must match bytes.
+        const bodyBuf = Buffer.from(response.body, 'binary');
+        res.writeHead(response.status, {
+          'Content-Type': response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? 'application/octet-stream',
+          'Content-Length': bodyBuf.length.toString(),
+        });
+        res.end(bodyBuf);
+      } catch (e) {
+        send(res, 502, { error: e instanceof Error ? e.message.slice(0, 500) : 'proxy error' });
+      }
+    })();
+    return;
+  }
+
   if (url.pathname !== TRACKER_PROVIDER_PATH || req.method !== 'POST') {
     send(res, 404, { error: 'not-found' });
     return;
@@ -543,6 +605,8 @@ const server = http.createServer((req, res) => {
       send(res, 200, { ok: true, data: { account: null } });
       return;
     }
+    // Cache instance->handle for subsequent attachment proxy fetches (panel only sends instance)
+    instanceHandleCache.set(request.session.instance, request.session.handle);
     send(res, 200, await answer(
       request.method,
       { instance: request.session.instance, handle: request.session.handle },

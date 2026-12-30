@@ -4,6 +4,7 @@ import {
   PEOPLE_OPTIONS,
   ageOf,
   detailRows,
+  paletteItems,
   rowOf,
   stateOptionsOf,
   stateTone,
@@ -88,5 +89,29 @@ describe('#16 rail panel view', () => {
       { id: 'todo', label: 'To do' },
     ]);
     expect(stateOptionsOf([])).toEqual([{ id: 'open', label: 'Open' }, { id: 'all', label: 'All states' }]);
+  });
+
+  test('paletteItems lists link/open/copy/start + presets', () => {
+    expect(paletteItems().map((i) => i.id)).toEqual(expect.arrayContaining(['linkToChat', 'openIssue', 'copyBranch', 'startWork', 'preset:my-open']));
+  });
+
+  test('paletteItems labels match button labels and presets', () => {
+    const map = new Map(paletteItems().map((i) => [i.id, i.label]));
+    expect(map.get('linkToChat')).toBe('Link to chat');
+    expect(map.get('openIssue')).toBe('Open issue');
+    expect(map.get('copyBranch')).toBe('Copy');
+    expect(map.get('startWork')).toBe('Start work');
+    expect(map.get('summarizeToChat')).toBe('Summarize to chat');
+    // presets
+    expect(map.get('preset:my-open')).toBe('My open');
+    expect(map.get('preset:in-progress')).toBe('In progress');
+    expect(map.get('preset:my-bugs')).toBe('My bugs');
+  });
+
+  test('paletteItems actions are defined', () => {
+    for (const item of paletteItems()) {
+      expect(item.action).toBeTruthy();
+      expect(typeof item.action).toBe('string');
+    }
   });
 });
