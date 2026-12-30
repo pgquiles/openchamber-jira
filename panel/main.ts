@@ -68,6 +68,19 @@ const copyBranch = async (): Promise<void> => {
   }
 };
 
+const startWork = async (): Promise<void> => {
+  if (!selected) return;
+  const hint = branchHintFor(selected);
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(hint);
+    else throw new Error('no clipboard');
+    void host.toast({ kind: 'info', message: `Copied ${hint} — paste in your terminal` }).catch(() => {});
+  } catch {
+    void host.compose({ text: hint }).catch(() => {});
+    void host.toast({ kind: 'info', message: `Copied ${hint} — paste in your terminal` }).catch(() => {});
+  }
+};
+
 const openIssue = (): void => {
   if (!connected) return;
   if (selected?.url) void host.openUrl(selected.url);
@@ -427,8 +440,8 @@ detailCard.classList.add('oc-hidden');
 shell.append(detailCard);
 
 document.addEventListener('keydown', (event) => {
-  // Shortcuts: Ctrl/Cmd+Shift+O (open issue) and Ctrl/Cmd+Shift+C (copy branch)
-  // Guarded to detail-visible only; Shift+O/C do not clash with Ctrl/Cmd+K B.
+  // Shortcuts: Ctrl/Cmd+Shift+O (open issue), Ctrl/Cmd+Shift+C (copy branch), Ctrl/Cmd+Shift+S (start work)
+  // Guarded to detail-visible only; Shift+O/C/S do not clash with Ctrl/Cmd+K B.
   if (event.altKey) return;
   const mod = event.ctrlKey || event.metaKey;
   if (!mod || !event.shiftKey) return;
@@ -441,6 +454,10 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'c') {
     event.preventDefault();
     void copyBranch();
+  } else if (key === 's') {
+    if (!connected || !selected) return;
+    event.preventDefault();
+    void startWork();
   }
 });
 
@@ -575,6 +592,12 @@ const paintDetail = (): void => {
       if (!connected) return;
       if (selected?.url) void host.openUrl(selected.url);
     },
+  });
+  mountButton(actions, {
+    label: 'Start work',
+    variant: 'secondary',
+    disabled: !connected || !selected,
+    onClick: () => void startWork(),
   });
   mountButton(actions, {
     label: 'Summarize to chat',
