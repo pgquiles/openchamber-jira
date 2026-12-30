@@ -101,3 +101,121 @@ export const stateOptionsOf = (stateFilters: readonly string[]): Array<{ id: str
     .sort((left, right) => (left === 'open' ? -1 : right === 'open' ? 1 : 0))
     .map((id) => ({ id, label: labels[id] ?? id }));
 };
+
+/** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global (`/g`) for `String#match` scanning; do not use with `RegExp#test` without resetting `lastIndex = 0`. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
+export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+
+/** Single-key validator in uppercase form; shared by `detectKeys` and hover guards. */
+export const KEY_RE = /^[A-Z][A-Z0-9]+-\d+$/;
+
+export const detectKeys = (text: string): string[] => {
+  if (typeof text !== 'string' || text === '') return [];
+  const candidates = text.match(/\b[A-Z][A-Z0-9]+-\d+\b/gi) ?? [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of candidates) {
+    const up = raw.toUpperCase();
+    if (!KEY_RE.test(up)) continue;
+    if (!seen.has(up)) {
+      seen.add(up);
+      out.push(up);
+    }
+  }
+  return out;
+};
+
+export const branchSlugOf = (title: string): string => {
+  const lower = title.toLowerCase();
+  // Replace any run of non-alphanumeric with a single dash
+  let slug = lower.replace(/[^a-z0-9]+/g, '-');
+  // Trim leading/trailing dashes
+  slug = slug.replace(/^-+/, '').replace(/-+$/, '');
+  if (slug === '') return 'issue';
+  if (slug.length > 64) {
+    slug = slug.slice(0, 64);
+    slug = slug.replace(/-+$/, '');
+    if (slug === '') return 'issue';
+  }
+  return slug;
+};
+
+export const branchHintFor = (item: Pick<GuestTrackerItem, 'identifier' | 'title'>): string =>
+  `feature/${item.identifier}-${branchSlugOf(item.title ?? '')}`;
+
+export type PreviewCache = {
+  fetch: (key: string) => Promise<GuestTrackerItem | null>;
+  clear: () => void;
+};
+
+// host 2MB cap — keep summarizeForChat under 1M with headroom for header+comments
+const DESC_PRE_CAP = 800_000;
+const COMMENT_PRE_CAP = 65_536;
+const TOTAL_CAP = 950_000;
+
+export const summarizeForChat = (item: GuestTrackerItem): string => {
+  const escapedTitle = (item.title ?? '').replace(/\\/g, '\\\\').replace(/[*_`~]/g, '\\$&');
+  const header = `**${item.identifier} · ${escapedTitle}**`;
+  const meta: string[] = [];
+  if (item.state?.name) meta.push(item.state.name);
+  if (item.priority && item.priority !== 'none') meta.push(item.priority);
+  if (item.container?.name) meta.push(item.container.name);
+  const firstLine = meta.length > 0 ? `${header} — ${meta.join(' · ')}` : header;
+
+  const parts: string[] = [firstLine];
+
+  const desc = typeof item.description === 'string' ? item.description.trim() : '';
+  if (desc !== '') {
+    // truncate description to keep headroom for header+comments within 1M
+    const truncated = desc.length > DESC_PRE_CAP ? `${desc.slice(0, DESC_PRE_CAP)}\n… (truncated)` : desc;
+    parts.push(truncated);
+  }
+
+  const comments = item.comments ?? [];
+  if (comments.length > 0) {
+    const newest = comments.slice(-3);
+    if (newest.length > 0) {
+      const commentBlocks = newest.map((c) => {
+        const author = c.author?.name?.trim() || 'Unknown';
+        const body = typeof c.body === 'string' ? c.body : '';
+        const clipped = body.length > COMMENT_PRE_CAP ? `${body.slice(0, COMMENT_PRE_CAP)}\n… (truncated)` : body;
+        return `**${author}**: ${clipped}`;
+      });
+      parts.push(commentBlocks.join('\n\n'));
+    }
+  }
+
+  let out = parts.join('\n\n');
+  if (out.length >= 1_000_000) {
+    out = `${out.slice(0, TOTAL_CAP)}\n\n… (truncated to host cap)`;
+  }
+  return out;
+};
+
+export const createPreviewCache = (
+  get: (id: string) => Promise<{ connected: false } | { connected: true; item: GuestTrackerItem | null }>,
+  ttlMs = 60_000,
+): PreviewCache => {
+  const cache = new Map<string, { item: GuestTrackerItem | null; at: number }>();
+  return {
+    async fetch(key: string): Promise<GuestTrackerItem | null> {
+      const now = Date.now();
+      const cached = cache.get(key);
+      if (cached && now - cached.at < ttlMs) return cached.item;
+      try {
+        const answer = await get(key);
+        if (!answer.connected) {
+          cache.set(key, { item: null, at: now });
+          return null;
+        }
+        const item = (answer as { connected: true; item: GuestTrackerItem | null }).item ?? null;
+        cache.set(key, { item, at: now });
+        return item;
+      } catch {
+        return cached?.item ?? null;
+      }
+    },
+    clear(): void {
+      cache.clear();
+    },
+  };
+};
