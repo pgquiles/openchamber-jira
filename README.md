@@ -14,9 +14,8 @@ it and reaches Jira only through OpenChamber's outbound proxy.
 - Issues and roadmap: <https://github.com/pgquiles/openchamber-jira/issues>
 - Latest ZIP: <https://github.com/pgquiles/openchamber-jira/releases/latest/download/openchamber-jira.zip>
 
-Requires OpenChamber **2.10.0** or newer, and a Jira **Cloud** site. Jira Server
-and Data Center are refused. 2.10.0 is the first release that keeps the Jira
-site with each account, so several sites can be connected at once.
+Requires OpenChamber **2.12.0** or newer, and a Jira **Cloud** site. Jira Server
+and Data Center are refused. 2.12.0 adds dashboard My Work and fixes desktop session comments; 2.10.0 was the first release that keeps the Jira site with each account, so several sites can be connected at once.
 
 ## Install
 
@@ -265,6 +264,7 @@ manifest change for Jira.
 - **Attachments**: inline thumb + lightbox for images (non-image: mime/size + Open in Jira). Thumbs fetched via pinned outbound proxy (`service/main.ts:54`) as blob URLs; 401/404 shows link + mime/size, not broken image. Upload needs #79 attachments cap.
 - **Offline queue (per-account, best-effort, 400 field+id)**: + New issue (≥44px) stores `{containerId, summary, priority, assignee, createdAt}` to `host.storage` `jira:offline-queue:${'{'}account{'}'}` as JSON array (50-cap, evict oldest; quota → in-memory Map fallback); Sync iterates queue, 400 shows `field+id` with “Fix and retry”, no duplicate on 429 via `syncAttemptId`, no write without explicit Sync click. See [docs → On the phone](https://pgquiles.github.io/openchamber-jira/docs.html#on-the-phone).
 - **Phone thumb workflow (#103)**: swipe-right → state picker bottom-sheet preview (gated toast when missing `stateUpdate` cap, no `host.tracker` write), swipe-left → assign-to-me preview (gated on assignee, fallback chip), `navigator.vibrate(20)` + no-op fallback (80px threshold, 44px target), pull-to-refresh on list at top (skips `document.hidden`, 60s `lastPullAt` dedup, 429 3×10s via inbox wave), bottom-sheet via `pushOverlay`/`popOverlay`/`overlayStack` (Esc closes sheet first, `focusSearch()` on close, no second keydown), Add to Calendar all-day `YYYYMMDD` intent (not `T00:00:00Z`).
+- **Dashboard — My Work (#92)**: groups at top of rail panel — Assigned (`assignee = currentUser()`), Watching (`watcher = currentUser()`), Reported (`reporter = currentUser()`), Recent (`(assignee OR reporter) AND updated>-7d ORDER BY updated DESC`). Each shows count badge + first 3 keys with state/priority + “View all” applying filter to main list. Collapsible per-account via `host.storage` `jira:dashboard:collapsed:{account}` (quota → in-memory fallback). Reuses 5m `inboxCache` + 60s `document.hidden` coalesce; Watching 400 → chip “watching unavailable → #81” with 3 fetches, not duplicate Assigned; `Esc` does not close dashboard.
 
 ## Limits and known behavior
 

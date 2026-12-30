@@ -8,7 +8,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.10.0"
+      "openchamber": ">=2.12.0"
     },
     "contributes": {
       "panel": {

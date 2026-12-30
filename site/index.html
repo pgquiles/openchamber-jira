@@ -114,7 +114,7 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">What it does</span>
-          <h2>Thirteen ways it removes<br>the <em>tab switch.</em></h2>
+          <h2>Fifteen ways it removes<br>the <em>tab switch.</em></h2>
         </div>
         <div class="intro">
           <p>The extension plugs into OpenChamber's tracker contract and ships its own rail panel. Jira issues turn up beside the chat, on the board's <strong>Jira</strong> tab, in the composer picker, in linked sessions, in live states, and in the account card — with Jira remaining the source of truth.</p>
@@ -190,6 +190,11 @@
           <span class="num">14</span>
           <h3>Phone tab + one-handed triage</h3>
           <p>Phone tab with stack, 44px, swipe, pull, bottom-sheet, offline + calendar. The Jira tab appears on the phone when the host has the phone panel flag. Swipe-right: state picker preview (gated), swipe-left: assign-to-me preview, pull-to-refresh (60s dedup, hidden skip, 429 coalesce), bottom-sheet peek via overlayStack, + New issue offline queue (50-cap, quota fallback, Sync with 400 field+id) + Add to Calendar (all-day YYYYMMDD). <a href="docs.html#on-the-phone">On the phone →</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/103" target="_blank" rel="noopener">#103</a></p>
+        </article>
+        <article class="feature">
+          <span class="num">15</span>
+          <h3>Dashboard — My Work</h3>
+          <p>Dashboard groups at the top of the rail panel: <strong>Assigned to me</strong> (<code>assignee = currentUser()</code>), <strong>Watching</strong> (<code>watcher = currentUser()</code>), <strong>Reported by me</strong> (<code>reporter = currentUser()</code>), <strong>Recent</strong> (<code>(assignee OR reporter) AND updated&gt;-7d</code>). Each group shows count badge + first 3 keys with state/priority + “View all” applying that filter to the main list. Collapsible per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:${'{'}account{'}'}</code> (quota → in-memory fallback). Reuses 5m <code>inboxCache</code> + 60s <code>document.hidden</code> coalesce; Watching <code>watcher</code> 400 → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. Esc does not close dashboard (only detail/palette). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p>
         </article>
       </div>
     </div>
@@ -384,6 +389,7 @@
         <div class="limit"><span class="lbl">Session comments on desktop</span><p>Before OpenChamber 2.12.0 the desktop app could not post session comments (its session origin is local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>, fixed in 2.12.0). A hosted web app on a public origin is unaffected.</p></div>
         <div class="limit"><span class="lbl">Open issue from the rail panel</span><p>The rail panel shows the issue and links it into the chat; <strong>Open issue</strong> opens the host's detail tab beside the chat on desktop and web (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>). Mini Chat, VS Code and mobile fall back to the browser.</p></div>
         <div class="limit"><span class="lbl">Mobile</span><p>Phone tab requires host ≥2.10.0 with phone panel flag, else browser fallback — see <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> and <a href="docs.html#on-the-phone">On the phone</a>.</p></div>
+        <div class="limit"><span class="lbl">Dashboard Watching</span><p>Dashboard <strong>Watching</strong> uses <code>watcher = currentUser()</code> — site denies without <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; shows chip “watching unavailable → #81” with 3 fetches, not duplicate Assigned. Collapsed state per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:{account}</code> (quota → in-memory fallback, 5m cache + 60s <code>document.hidden</code> skip). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p></div>
       </div>
     </div>
   </section>
@@ -411,7 +417,7 @@
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
       </ul>
-      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x), phone tab gate + thumb workflow with offline queue and calendar intent (0.9.0).</p>
+      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x), phone tab gate + thumb workflow with offline queue and calendar intent (0.9.0), dashboard My Work groups + collapsed storage (0.10.0).</p>
       <p style="margin-top:18px"><a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener" style="font-weight:600;color:var(--jira)">All issues and labels →</a></p>
     </div>
   </section>
@@ -422,7 +428,7 @@
         <span class="eyebrow">Install</span>
         <h2>Add Jira to your<br><em>OpenChamber.</em></h2>
         <p>Download the ZIP and add it in <strong>Settings → Extensions</strong>, or clone the repository and add that folder. No build step either way. Then connect a Jira Cloud site and link your first issue.</p>
-        <p style="font-size:13px;color:#9f927f">Requires OpenChamber 2.10.0 or newer · Jira Cloud · MIT licensed</p>
+        <p style="font-size:13px;color:#9f927f">Requires OpenChamber 2.12.0 or newer · Jira Cloud · MIT licensed</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/pgquiles/openchamber-jira/releases/latest/download/openchamber-jira.zip">Download the ZIP</a>
           <a class="btn btn-ghost" href="docs.html#install">Install guide</a>

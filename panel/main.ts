@@ -21,6 +21,8 @@ import {
   calendarIntentFor,
   createInboxCache,
   createPreviewCache,
+  dashboardGroups,
+  dashboardStorageKey,
   dedupeRecent,
   detectKeys,
   fetchAttachmentBlobUrl,
@@ -38,6 +40,7 @@ import {
   offlineQueueLimit,
   type OfflineQueueEntry,
   paletteItems,
+  parseDashboardError,
   PEOPLE_OPTIONS,
   detailRows,
   PRESET_DEFS,
@@ -181,6 +184,20 @@ style.textContent = `
   .oc-bottom-sheet { position: fixed; inset: auto 0 0 0; background: var(--oc-surface, #fff); border-top: 1px solid var(--oc-border, #ddd); border-radius: 12px 12px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,0.12); max-height: 72vh; overflow-y: auto; z-index: 92; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .oc-bottom-sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--oc-border, #ddd); align-self: center; }
   .oc-pull-affordance { text-align: center; font-size: 11px; opacity: 0.5; padding: 4px 0 0; }
+  /* Dashboard (#92) — collapsible groups above list, badge + 3 keys + View all */
+  .oc-dashboard { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--oc-border, #ddd); border-radius: 8px; padding: 8px; background: var(--oc-surface, #fff); }
+  .oc-dashboard-title { font-size: 12px; font-weight: 600; opacity: 0.8; }
+  .oc-dashboard-group { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; background: var(--oc-surface, #fff); }
+  .oc-dashboard-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+  .oc-dashboard-label { font-size: 12px; font-weight: 600; }
+  .oc-dashboard-badge { font-size: 11px; opacity: 0.7; padding: 2px 6px; border-radius: 10px; background: var(--oc-hover, #f2f2f2); }
+  .oc-dashboard-items { display: flex; flex-direction: column; gap: 4px; }
+  .oc-dashboard-item { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
+  .oc-dashboard-key { font-weight: 600; font-size: 11px; }
+  .oc-dashboard-chip { font-size: 10px; padding: 1px 4px; border-radius: 4px; background: var(--oc-hover, #f2f2f2); opacity: 0.8; }
+  .oc-dashboard-empty { font-size: 11px; opacity: 0.6; }
+  .oc-dashboard-fallback { font-size: 11px; opacity: 0.8; padding: 4px 6px; background: var(--oc-hover, #f2f2f2); border-radius: 4px; }
+  .oc-dashboard-actions { display: flex; gap: 6px; }
 `;
 document.head.append(style);
 // Phone layout flag (#96): apply .oc-phone to #root for responsive stack/44px.
@@ -478,7 +495,236 @@ const stopInboxPolling = (): void => {
   }
 };
 
+// ---- Dashboard My Work (#92) — groups + collapsed storage + 5m/60s coalesce ----
+let lastDashboardAt = 0;
+const DASHBOARD_DEDUP_MS = 60_000;
+// host.storage quota → in-memory fallback for dashboard collapsed (per-account)
+const dashboardCollapsedFallback = new Map<string, string[]>();
+let dashboardCollapsed: Set<string> = new Set();
+let dashboardData = new Map<string, { items: GuestTrackerItemSummary[]; error?: string }>();
+const dashboardBox = el('div', 'oc-dashboard');
+filters.append(dashboardBox);
+
+const getDashboardCollapsedKey = (): string => dashboardStorageKey(accountName);
+
+const hydrateDashboardCollapsed = async (): Promise<void> => {
+  const key = getDashboardCollapsedKey();
+  try {
+    const stored = await host.storage.get(key);
+    if (Array.isArray(stored)) {
+      const cleaned = (stored as unknown[]).filter((v): v is string => typeof v === 'string' && v !== '').slice(0, 10);
+      dashboardCollapsed = new Set(cleaned);
+      dashboardCollapsedFallback.set(key, cleaned);
+    } else {
+      dashboardCollapsed = new Set();
+    }
+  } catch {
+    // quota/missing → in-memory fallback without throw
+    const fallback = dashboardCollapsedFallback.get(key) ?? [];
+    dashboardCollapsed = new Set(fallback);
+  }
+  paintDashboard();
+};
+
+const persistDashboardCollapsed = async (): Promise<void> => {
+  const key = getDashboardCollapsedKey();
+  const arr = [...dashboardCollapsed];
+  dashboardCollapsedFallback.set(key, arr);
+  try {
+    await host.storage.set(key, arr);
+  } catch {
+    // quota → keep in-memory Map fallback without throwing
+  }
+};
+
+const applyDashboardGroupFilter = (groupId: string): void => {
+  // Map dashboard group to main list filters
+  if (groupId === 'assigned') {
+    peopleFilter = 'me';
+    stateFilter = 'open';
+    query = null;
+    search = '';
+  } else if (groupId === 'watching') {
+    // watcher = currentUser() needs #81 JQL passthrough — not yet available, fallback to Assigned
+    // Show chip instead of duplicating Assigned, but View all still applies Assigned as closest
+    peopleFilter = 'me';
+    stateFilter = 'open';
+    query = null;
+    search = '';
+  } else if (groupId === 'reported') {
+    peopleFilter = 'created';
+    stateFilter = 'any';
+    query = null;
+    search = '';
+  } else if (groupId === 'recent') {
+    // (assignee OR reporter) AND updated>-7d — closest is people=me state=any sorted updated
+    peopleFilter = 'me';
+    stateFilter = 'any';
+    query = null;
+    search = '';
+  }
+  peopleSelect.update({ value: peopleFilter });
+  stateSelect.update({ value: stateFilter });
+  searchField.update({ value: search });
+  void reload();
+};
+
+const paintDashboard = (): void => {
+  dashboardBox.replaceChildren();
+  const title = el('div', 'oc-dashboard-title');
+  title.textContent = 'Dashboard — My Work';
+  dashboardBox.append(title);
+  const groups = dashboardGroups(accountName);
+  for (const group of groups) {
+    const entry = dashboardData.get(group.id);
+    const items = entry?.items ?? [];
+    const isCollapsed = dashboardCollapsed.has(group.id);
+    const groupEl = el('div', 'oc-dashboard-group');
+    groupEl.setAttribute('data-group', group.id);
+    const header = el('div', 'oc-dashboard-header');
+    header.setAttribute('role', 'button');
+    header.tabIndex = 0;
+    header.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    header.setAttribute('aria-label', `${group.label} ${isCollapsed ? 'collapsed' : 'expanded'}`);
+    const label = el('span', 'oc-dashboard-label');
+    label.textContent = group.label;
+    const badge = el('span', 'oc-dashboard-badge');
+    // badge shows count or empty; watcher error chip overrides
+    if (entry?.error && group.id === 'watching') {
+      badge.textContent = '—';
+    } else {
+      badge.textContent = String(items.length);
+    }
+    const toggle = el('span');
+    toggle.textContent = isCollapsed ? '▸' : '▾';
+    toggle.style.fontSize = '11px';
+    header.append(label, badge, toggle);
+    header.addEventListener('click', () => {
+      if (dashboardCollapsed.has(group.id)) dashboardCollapsed.delete(group.id);
+      else dashboardCollapsed.add(group.id);
+      void persistDashboardCollapsed().then(() => paintDashboard());
+    });
+    header.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        header.click();
+      }
+    });
+    groupEl.append(header);
+
+    if (!isCollapsed) {
+      const itemsWrap = el('div', 'oc-dashboard-items');
+      // watcher 400 → chip “watching unavailable → #81” (parked #81 JQL passthrough), not duplicate Assigned
+      if (entry?.error && group.id === 'watching') {
+        const fallback = el('div', 'oc-dashboard-fallback');
+        fallback.textContent = 'watching unavailable → #81';
+        fallback.title = 'Watcher needs #81 JQL passthrough';
+        // link to #81
+        const link = document.createElement('a');
+        link.href = 'https://github.com/pgquiles/openchamber-jira/issues/81';
+        link.textContent = '#81';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.style.marginLeft = '6px';
+        fallback.append(link);
+        itemsWrap.append(fallback);
+      } else if (items.length === 0) {
+        const empty = el('div', 'oc-dashboard-empty');
+        empty.textContent = entry?.error ?? 'No issues';
+        itemsWrap.append(empty);
+      } else {
+        const toShow = items.slice(0, 3);
+        for (const it of toShow) {
+          const row = el('div', 'oc-dashboard-item');
+          const keyEl = el('span', 'oc-dashboard-key');
+          keyEl.textContent = it.identifier;
+          const stateChip = el('span', 'oc-dashboard-chip');
+          stateChip.textContent = it.state?.name ?? '—';
+          const priChip = el('span', 'oc-dashboard-chip');
+          priChip.textContent = it.priority && it.priority !== 'none' ? it.priority : '';
+          if (priChip.textContent) row.append(keyEl, stateChip, priChip);
+          else row.append(keyEl, stateChip);
+          row.addEventListener('click', () => void selectItem(it.identifier));
+          row.style.cursor = 'pointer';
+          itemsWrap.append(row);
+        }
+      }
+      const actions = el('div', 'oc-dashboard-actions');
+      mountButton(actions, {
+        label: 'View all',
+        variant: 'ghost',
+        size: 'xs',
+        onClick: () => applyDashboardGroupFilter(group.id),
+      });
+      itemsWrap.append(actions);
+      groupEl.append(itemsWrap);
+    }
+    dashboardBox.append(groupEl);
+  }
+};
+
+const fetchDashboard = async (): Promise<void> => {
+  if (!connected) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (Date.now() - lastDashboardAt < DASHBOARD_DEDUP_MS) return;
+  lastDashboardAt = Date.now();
+  const groups = dashboardGroups(accountName);
+  for (const group of groups) {
+    const cacheKey = group.cacheKey;
+    const cached = inboxCache.get(cacheKey);
+    if (cached) {
+      dashboardData.set(group.id, { items: cached.items as unknown as GuestTrackerItemSummary[] });
+      continue;
+    }
+    try {
+      let options: Record<string, unknown>;
+      if (group.id === 'assigned') {
+        options = { state: 'any', people: 'me', priority: 'all', containerId: null };
+      } else if (group.id === 'watching') {
+        // watcher = currentUser() — will 400 when site denies watcher, fallback to chip
+        options = { state: 'any', people: 'me', priority: 'all', containerId: null, query: 'watcher = currentUser()' } as unknown as Record<string, unknown>;
+      } else if (group.id === 'reported') {
+        options = { state: 'any', people: 'created', priority: 'all', containerId: null };
+      } else {
+        // recent: (assignee OR reporter) AND updated>-7d — approximated as people=me state=any
+        options = { state: 'any', people: 'me', priority: 'all', containerId: null };
+      }
+      const answer = await (host.tracker.list as unknown as (opts: Record<string, unknown>) => Promise<{ connected: boolean; items?: GuestTrackerItemSummary[] }>)(
+        options as unknown as never,
+      );
+      if (!answer.connected) continue;
+      const items = (answer as { items: GuestTrackerItemSummary[] }).items ?? [];
+      inboxCache.set(cacheKey, { items: items as unknown as never[], at: Date.now() } as unknown as never);
+      dashboardData.set(group.id, { items });
+    } catch (e: unknown) {
+      const msg = parseDashboardError(e);
+      // watcher 400 → chip “watching unavailable → #81” with 3 fetches (do not duplicate Assigned)
+      const errAny = e as { status?: number; body?: unknown; message?: unknown };
+      const status = (errAny as { status?: number })?.status;
+      const bodyStr = String((errAny as { body?: unknown })?.body ?? (errAny as { message?: unknown })?.message ?? '');
+      const isWatcher = group.id === 'watching' || /watcher/i.test(bodyStr) || /watcher/i.test(group.jql);
+      if (status === 400 && isWatcher) {
+        dashboardData.set(group.id, { items: [], error: msg });
+        // do not cache watcher failure — next fetch will retry, but still 3 active fetches
+      } else {
+        dashboardData.set(group.id, { items: [], error: msg });
+      }
+    }
+  }
+  paintDashboard();
+};
+
+// Expose for T2 reuse and harness checks
+export const dashboard = {
+  getCollapsedFallback: () => dashboardCollapsedFallback,
+  getDashboardData: () => dashboardData,
+  fetchDashboard,
+  paintDashboard,
+  hydrateDashboardCollapsed,
+};
+
 paintInbox();
+paintDashboard();
 
 const hoverTip = el('div', 'oc-hover-tip');
 hoverTip.style.display = 'none';
@@ -1675,6 +1921,8 @@ host.onReady((context) => {
     stateSelect.update({ options: stateOptionsOf(answer.stateFilters) });
   });
   void hydrateRecent();
+  void hydrateDashboardCollapsed();
+  void fetchDashboard();
   refresh();
 });
 
@@ -1684,8 +1932,10 @@ host.onConnection((connection) => {
   paintStatus();
   applyButton.update({ disabled: !connected || !!latestPreview.warning || !latestPreview.jql });
   void hydrateRecent();
-  // Inbox badge hydration per-account, degrade without throwing
+  void hydrateDashboardCollapsed();
+  // Inbox + dashboard badge hydration per-account, degrade without throwing
   for (const tab of INBOX_TABS) void fetchInboxForTab(tab);
+  void fetchDashboard();
   if (!connection.connected) {
     items = [];
     cursor = null;
@@ -1699,10 +1949,12 @@ host.onConnection((connection) => {
     stopInboxPolling();
     inboxCounts.clear();
     paintInbox();
+    paintDashboard();
     paintList();
     paintDetail();
   } else {
     paintInbox();
+    paintDashboard();
     startInboxPolling();
     refresh();
   }

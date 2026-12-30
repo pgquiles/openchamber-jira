@@ -529,3 +529,68 @@ export const appendOfflineQueue = (queue: OfflineQueueEntry[], entry: OfflineQue
 
 export const removeOfflineQueueEntry = (queue: OfflineQueueEntry[], syncAttemptId: string): OfflineQueueEntry[] =>
   queue.filter((e) => e.syncAttemptId !== syncAttemptId);
+
+// ---- Dashboard My Work (#92) — pure helpers for T1/T2 reuse ----
+
+export const dashboardStorageKey = (account: string | null): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return `jira:dashboard:collapsed:${name}`;
+};
+
+export type DashboardGroup = {
+  id: 'assigned' | 'watching' | 'reported' | 'recent';
+  label: string;
+  jql: string;
+  cacheKey: string;
+};
+
+export const dashboardGroups = (account: string | null): DashboardGroup[] => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return [
+    {
+      id: 'assigned',
+      label: 'Assigned to me',
+      jql: 'assignee = currentUser()',
+      cacheKey: `${name}:dashboard:assigned`,
+    },
+    {
+      id: 'watching',
+      label: 'Watching',
+      jql: 'watcher = currentUser()',
+      cacheKey: `${name}:dashboard:watching`,
+    },
+    {
+      id: 'reported',
+      label: 'Reported by me',
+      jql: 'reporter = currentUser()',
+      cacheKey: `${name}:dashboard:reported`,
+    },
+    {
+      id: 'recent',
+      label: 'Recent',
+      jql: '(assignee = currentUser() OR reporter = currentUser()) AND updated > -7d ORDER BY updated DESC',
+      cacheKey: `${name}:dashboard:recent`,
+    },
+  ];
+};
+
+/** Pure error classifier for dashboard fetches — reusable by T2.
+ *  Watching 400 → chip “watching unavailable → #81” (parked #81 JQL passthrough).
+ *  Other errors → generic message. Never throws. */
+export const parseDashboardError = (e: unknown): string => {
+  const err = e as Record<string, unknown> | null | undefined;
+  const statusRaw = (err as { status?: unknown; statusCode?: unknown })?.status ?? (err as { statusCode?: unknown })?.statusCode;
+  const status = typeof statusRaw === 'number' ? statusRaw : Number(statusRaw);
+  const bodyRaw = (err as { body?: unknown; message?: unknown })?.body ?? (err as { message?: unknown })?.message ?? '';
+  const body = typeof bodyRaw === 'string' ? bodyRaw : String(bodyRaw ?? '');
+  const lowerBody = body.toLowerCase();
+  const hasWatcher = lowerBody.includes('watcher') || String((err as { jql?: unknown })?.jql ?? '').toLowerCase().includes('watcher');
+  if (status === 400 && hasWatcher) {
+    return 'watching unavailable → #81';
+  }
+  if (Number.isFinite(status) && status !== 0) {
+    const detail = body.trim();
+    return detail ? `Jira error ${status}: ${detail}` : `Jira error ${status}`;
+  }
+  return body.trim() || 'Unknown error';
+};
