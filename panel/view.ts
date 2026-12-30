@@ -102,7 +102,7 @@ export const stateOptionsOf = (stateFilters: readonly string[]): Array<{ id: str
     .map((id) => ({ id, label: labels[id] ?? id }));
 };
 
-/** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global; for scanning display text. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
+/** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global (`/g`) for `String#match` scanning; do not use with `RegExp#test` without resetting `lastIndex = 0`. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
 export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
 
 /** Single-key validator in uppercase form; shared by `detectKeys` and hover guards. */
@@ -147,8 +147,14 @@ export type PreviewCache = {
   clear: () => void;
 };
 
+// host 2MB cap — keep summarizeForChat under 1M with headroom for header+comments
+const DESC_PRE_CAP = 800_000;
+const COMMENT_PRE_CAP = 65_536;
+const TOTAL_CAP = 950_000;
+
 export const summarizeForChat = (item: GuestTrackerItem): string => {
-  const header = `**${item.identifier} · ${item.title}**`;
+  const escapedTitle = (item.title ?? '').replace(/[*_`~]/g, '\\$&');
+  const header = `**${item.identifier} · ${escapedTitle}**`;
   const meta: string[] = [];
   if (item.state?.name) meta.push(item.state.name);
   if (item.priority && item.priority !== 'none') meta.push(item.priority);
@@ -160,7 +166,7 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
   const desc = typeof item.description === 'string' ? item.description.trim() : '';
   if (desc !== '') {
     // truncate description to keep headroom for header+comments within 1M
-    const truncated = desc.length > 800_000 ? `${desc.slice(0, 800_000)}\n… (truncated)` : desc;
+    const truncated = desc.length > DESC_PRE_CAP ? `${desc.slice(0, DESC_PRE_CAP)}\n… (truncated)` : desc;
     parts.push(truncated);
   }
 
@@ -171,7 +177,7 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
       const commentBlocks = newest.map((c) => {
         const author = c.author?.name?.trim() || 'Unknown';
         const body = typeof c.body === 'string' ? c.body : '';
-        const clipped = body.length > 65_536 ? `${body.slice(0, 65_536)}\n… (truncated)` : body;
+        const clipped = body.length > COMMENT_PRE_CAP ? `${body.slice(0, COMMENT_PRE_CAP)}\n… (truncated)` : body;
         return `**${author}**: ${clipped}`;
       });
       parts.push(commentBlocks.join('\n\n'));
@@ -180,7 +186,7 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
 
   let out = parts.join('\n\n');
   if (out.length >= 1_000_000) {
-    out = `${out.slice(0, 950_000)}\n\n… (truncated to host cap)`;
+    out = `${out.slice(0, TOTAL_CAP)}\n\n… (truncated to host cap)`;
   }
   return out;
 };

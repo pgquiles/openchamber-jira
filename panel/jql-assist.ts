@@ -59,12 +59,14 @@ export const previewJql = (nl: string): PreviewJqlResult => {
     const prefix = km[0].split('-')[0]!.toUpperCase();
     ignore.add(prefix);
   }
+  const JQL_KEYWORDS = new Set(["AND", "OR", "NOT", "IN", "IS", "EMPTY", "ORDER", "BY", "ASC", "DESC"]);
   const projectRe = /\b[A-Z][A-Z0-9]{1,9}\b/g;
   const seen = new Set<string>();
   const projects: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = projectRe.exec(trimmed)) !== null) {
     const token = match[0];
+    if (JQL_KEYWORDS.has(token)) continue;
     if (ignore.has(token)) continue;
     if (!seen.has(token)) {
       seen.add(token);

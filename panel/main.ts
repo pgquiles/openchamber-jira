@@ -59,7 +59,7 @@ const copyBranch = async (): Promise<void> => {
     }
     throw new Error('no clipboard');
   } catch {
-    void host.compose({ text: hint });
+    void host.compose({ text: hint }).catch(() => {});
   }
 };
 
@@ -221,6 +221,7 @@ applyButton = mountButton(jqlPreviewActions, {
   size: 'xs',
   disabled: true,
   onClick: () => {
+    if (!connected) return;
     if (!latestPreview.jql || latestPreview.warning) return;
     const jql = latestPreview.jql;
     if (jql.includes('assignee = currentUser()')) {
@@ -256,7 +257,7 @@ updatePreview = (value: string): void => {
     jqlPreviewText.textContent = preview.jql;
     jqlPreviewWarning.style.display = 'none';
     jqlPreviewWarning.textContent = '';
-    applyButton.update({ disabled: false });
+    applyButton.update({ disabled: !connected || !!preview.warning || !preview.jql });
   }
 };
 
@@ -277,10 +278,13 @@ let currentHoverKey: string | null = null;
 
 const attachHoverPreview = (): void => {
   // Attach once via delegation; use mouseover on listCard
+  // SDK internal: keep in sync with @openchamber/sdk/ui/list (.oc-sdk-row)
   listCard.addEventListener('mouseover', (event) => {
-    const target = (event.target as HTMLElement).closest('.oc-sdk-row') as HTMLElement | null;
+    const target = (event.target as HTMLElement).closest(
+      '.oc-sdk-row, [data-testid="tracker-row"]',
+    ) as HTMLElement | null;
     if (!target) return;
-    const key = target.querySelector('.oc-sdk-row-lead')?.textContent?.trim() ?? null;
+    const key = target.querySelector('.oc-sdk-row-lead, [data-testid="tracker-row-lead"]')?.textContent?.trim() ?? null;
     if (!key || !KEY_RE.test(key)) return;
     if (currentHoverKey === key) return;
     currentHoverKey = key;
@@ -301,7 +305,9 @@ const attachHoverPreview = (): void => {
     }, 100);
   });
   listCard.addEventListener('mouseout', (event) => {
-    const target = (event.target as HTMLElement).closest('.oc-sdk-row') as HTMLElement | null;
+    const target = (event.target as HTMLElement).closest(
+      '.oc-sdk-row, [data-testid="tracker-row"]',
+    ) as HTMLElement | null;
     if (!target) return;
     currentHoverKey = null;
     if (hoverTimer) clearTimeout(hoverTimer);
@@ -321,6 +327,7 @@ shell.append(detailCard);
 document.addEventListener('keydown', (event) => {
   // Shortcuts: Ctrl/Cmd+Shift+O (open issue) and Ctrl/Cmd+Shift+C (copy branch)
   // Guarded to detail-visible only; Shift+O/C do not clash with Ctrl/Cmd+K B.
+  if (event.altKey) return;
   const mod = event.ctrlKey || event.metaKey;
   if (!mod || !event.shiftKey) return;
   if (!selected || detailCard.classList.contains('oc-hidden')) return;
@@ -349,6 +356,7 @@ host.onConnection((connection) => {
   connected = connection.connected;
   accountName = connection.connected ? connection.account : null;
   paintStatus();
+  applyButton.update({ disabled: !connected || !!latestPreview.warning || !latestPreview.jql });
   if (!connection.connected) {
     items = [];
     cursor = null;
@@ -481,7 +489,9 @@ const paintDetail = (): void => {
             url: item.url,
             kind: 'issue',
           })
-          .catch(() => {});
+          .catch(() => {
+            void host.toast({ kind: 'error', message: 'Could not insert summary' }).catch(() => {});
+          });
       });
     },
   });
