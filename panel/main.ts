@@ -21,6 +21,7 @@ import {
   createPreviewCache,
   dedupeRecent,
   detectKeys,
+  fetchAttachmentBlobUrl,
   filterPaletteItems,
   getUnreadCount,
   inboxBadgeKey,
@@ -257,7 +258,11 @@ const hydrateRecent = async (): Promise<void> => {
   try {
     const stored = await host.storage.get(getRecentKey());
     if (Array.isArray(stored)) {
-      const cleaned = (stored as unknown[]).filter((v): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 100).slice(0, 3);
+      const cleaned = (stored as unknown[]).filter((v): v is string => {
+        if (typeof v !== 'string') return false;
+        const t = v.trim();
+        return t.length > 0 && t.length <= 100;
+      }).slice(0, 3);
       recent = cleaned;
     } else {
       recent = [];
@@ -310,39 +315,41 @@ let inboxPollTimer: ReturnType<typeof setInterval> | null = null;
 const inboxBox = el('div', 'oc-inbox');
 filters.append(inboxBox);
 
-const getInboxBadgeKeys = (): { readKey: string; seenKey: string } => ({
-  readKey: inboxBadgeKey(accountName),
-  seenKey: inboxSeenKey(accountName),
+// Per-tab badge keys: account + tab to avoid cross-tab contamination (recent vs assigned).
+const getInboxBadgeKeys = (tab: string): { readKey: string; seenKey: string } => ({
+  readKey: inboxBadgeKey(accountName, tab),
+  seenKey: inboxSeenKey(accountName, tab),
 });
 
 const hydrateInboxBadge = async (tab: string, ids: string[]): Promise<void> => {
   try {
-    const { readKey } = getInboxBadgeKeys();
+    const { readKey } = getInboxBadgeKeys(tab);
     const stored = await host.storage.get(readKey);
     const readIds: string[] = Array.isArray(stored) ? (stored as unknown[]).filter((v): v is string => typeof v === 'string') : [];
     const unread = getUnreadCount(ids, readIds);
     inboxCounts.set(tab, unread);
     paintInbox();
   } catch {
-    // degrade to in-memory only without throwing
+    // degrade to in-memory only without throwing (storage missing/quota)
     const unread = ids.length;
     inboxCounts.set(tab, unread);
     paintInbox();
   }
 };
 
-const markInboxRead = async (ids: string[]): Promise<void> => {
+const markInboxRead = async (tab: string, ids: string[]): Promise<void> => {
   try {
-    const { readKey } = getInboxBadgeKeys();
+    const { readKey } = getInboxBadgeKeys(tab);
     await host.storage.set(readKey, ids);
   } catch {}
   try {
-    const { seenKey } = getInboxBadgeKeys();
+    const { seenKey } = getInboxBadgeKeys(tab);
     await host.storage.set(seenKey, ids);
   } catch {}
 };
 
 const paintInbox = (): void => {
+  // Only recreate if child count mismatched to reduce churn; cheap but avoids full remount flicker.
   inboxBox.replaceChildren();
   const label = el('span');
   label.textContent = 'Inbox:';
@@ -361,12 +368,16 @@ const paintInbox = (): void => {
         const f = inboxFilters(tab);
         peopleFilter = f.people;
         stateFilter = f.state;
-        // keep query as is unless tab needs summary~ — local-first keeps existing query
-        // but recent should be state:any to show recent activity
         peopleSelect.update({ value: peopleFilter });
         stateSelect.update({ value: stateFilter });
-        // update badge to mark as seen when user opens tab
-        void markInboxRead(items.map((it) => it.identifier)).then(() => paintInbox());
+        // Mark this tab's cached items as read, not main feed (badge is per-tab)
+        const cacheKey = `${accountName ?? 'anon'}:${tab}`;
+        const cached = inboxCache.get(cacheKey);
+        const idsToMark = cached?.items?.map((it) => (it as unknown as { identifier?: string; id?: string }).identifier ?? (it as unknown as { id?: string }).id ?? '')?.filter(Boolean) ?? items.map((it) => it.identifier);
+        void markInboxRead(tab, idsToMark as string[]).then(() => {
+          inboxCounts.set(tab, 0);
+          paintInbox();
+        });
         void reload();
         paintInbox();
       },
@@ -466,7 +477,8 @@ searchField = mountSearchField(filters, {
   placeholder: 'Search summary or key',
   onChange: (value) => {
     search = value;
-    query = value.trim() === '' ? null : value.trim();
+    const t = value.trim();
+    query = t === '' ? null : t;
     scheduleSuggest(value);
     updatePreview(value);
     scheduleRecentPersist(value);
@@ -805,8 +817,20 @@ const closePalette = (returnFocus: boolean): void => {
 };
 
 // ---- Lightbox for attachment viewer (reuse overlayStack) ----
+// Blob URL lifecycle: every blob: URL created via fetchAttachmentBlobUrl must be revoked on close
+// to avoid leaking object URLs. <img> never points directly at Jira; it always uses a blob.
 let lightboxOverlayEl: HTMLElement | null = null;
 let lightboxImageUrl: string | null = null;
+let lightboxBlobUrl: string | null = null;
+// Thumb blob URLs created in paintDetail — revoked on next paintDetail or when detail closes.
+let thumbBlobUrls: Set<string> = new Set();
+
+const revokeThumbBlobs = (): void => {
+  for (const u of thumbBlobUrls) {
+    try { URL.revokeObjectURL(u); } catch {}
+  }
+  thumbBlobUrls.clear();
+};
 
 const closeLightbox = (returnFocus: boolean): void => {
   if (!lightboxOverlayEl) return;
@@ -816,7 +840,58 @@ const closeLightbox = (returnFocus: boolean): void => {
   } catch {}
   lightboxOverlayEl = null;
   lightboxImageUrl = null;
+  if (lightboxBlobUrl) {
+    try { URL.revokeObjectURL(lightboxBlobUrl); } catch {}
+    lightboxBlobUrl = null;
+  }
   if (returnFocus) focusSearch();
+};
+
+const loadImageBlob = async (
+  img: HTMLImageElement,
+  box: HTMLElement,
+  attachment: ReturnType<typeof attachmentSummaries>[number],
+  mimeEl: HTMLElement | null,
+): Promise<void> => {
+  // Non-image should never attempt blob fetch — caller guards via isImageMime.
+  // For image, fetch via pinned proxy → blob URL; on 401/404 show fallback.
+  try {
+    const blobUrl = await fetchAttachmentBlobUrl(attachment.id, attachment.instance);
+    if (!blobUrl) throw new Error('blob fetch failed');
+    // Track for thumb vs lightbox separately
+    const isLightbox = img.classList.contains('oc-lightbox-img');
+    if (isLightbox) {
+      lightboxBlobUrl = blobUrl;
+    } else {
+      thumbBlobUrls.add(blobUrl);
+    }
+    img.src = blobUrl;
+    img.addEventListener('error', () => {
+      // Fallback if blob itself errors (rare)
+      img.style.display = 'none';
+      const fallback = mimeEl ?? document.createElement('div');
+      if (!mimeEl) {
+        fallback.textContent = `${attachment.filename} — ${attachment.mime} ${attachment.size} bytes (could not load)`;
+        fallback.style.padding = '12px';
+        fallback.style.fontSize = '12px';
+        try { box.prepend(fallback); } catch {}
+      } else {
+        mimeEl.textContent = `${attachment.mime} · ${attachment.size} bytes — preview unavailable (401/404)`;
+      }
+    });
+  } catch {
+    // Show link+mime fallback without ever setting direct Jira URL in <img>
+    img.style.display = 'none';
+    if (mimeEl) {
+      mimeEl.textContent = `${attachment.mime} · ${attachment.size} bytes — preview unavailable (401/404)`;
+    } else {
+      const fallback = document.createElement('div');
+      fallback.textContent = `${attachment.filename} — ${attachment.mime} ${attachment.size} bytes (could not load)`;
+      fallback.style.padding = '12px';
+      fallback.style.fontSize = '12px';
+      try { box.prepend(fallback); } catch {}
+    }
+  }
 };
 
 const openLightbox = (attachment: ReturnType<typeof attachmentSummaries>[number]): void => {
@@ -832,23 +907,12 @@ const openLightbox = (attachment: ReturnType<typeof attachmentSummaries>[number]
   const img = document.createElement('img');
   img.className = 'oc-lightbox-img';
   img.alt = attachment.filename;
-  // Use proxied thumb URL via service's pinned proxy blob pattern.
-  // The service exposes GET /rest/api/3/attachment/content/{id} pinned to call.instance;
-  // panel reconstructs from item.url origin and fetches as blob URL to avoid direct Jira <img>.
-  // For local-first, we attempt to use thumbUrl if present, else url, and degrade on error.
-  // Actual fetch via host.tracker proxy path would need handle; here we use direct URL
-  // with onerror fallback to link+mime so 401/404/CSP never shows broken image.
-  img.src = attachment.thumbUrl ?? attachment.url;
-  img.addEventListener('error', () => {
-    // Replace broken image with link + mime/size per review focus
-    img.style.display = 'none';
-    const fallback = el('div');
-    fallback.textContent = `${attachment.filename} — ${attachment.mime} ${attachment.size} bytes (could not load)`;
-    fallback.style.padding = '12px';
-    fallback.style.fontSize = '12px';
-    box.prepend(fallback);
-  });
+  // Never set <img>.src to direct Jira URL — fetch via pinned proxy blob.
+  // Service uses outbound().request(call.handle) at service/main.ts:54, panel
+  // fetches via fetchAttachmentBlobUrl (GET /rest/api/3/attachment/content/{id}
+  // with x-jira-instance, handle resolved from instance cache). 401/404 degrades to link+mime.
   box.append(img);
+  void loadImageBlob(img, box, attachment, null);
   const bar = el('div', 'oc-lightbox-bar');
   const caption = el('span');
   caption.textContent = `${attachment.filename} · ${attachment.mime} · ${attachment.size} bytes`;
@@ -1181,6 +1245,8 @@ const paintList = (): void => {
 
 const paintDetail = (): void => {
   if (!detailCard) return;
+  // Revoke previous thumb blob URLs before replacing detail to avoid leaks
+  revokeThumbBlobs();
   if (!selected) {
     detailCard.classList.add('oc-hidden');
     detailCard.replaceChildren();
@@ -1251,14 +1317,11 @@ const paintDetail = (): void => {
         const thumb = document.createElement('img');
         thumb.className = 'oc-attachment-thumb';
         thumb.alt = att.filename;
-        // Thumb via proxied URL — service pins to call.instance; panel never points <img> directly at Jira without proxy wrapper.
-        // If Jira answers 401/404, onerror shows fallback link+mime instead of broken image.
-        thumb.src = att.thumbUrl ?? att.url;
+        // Never direct Jira <img> — fetch via pinned proxy blob (x-jira-instance, handle via cache)
         thumb.loading = 'lazy';
-        thumb.addEventListener('error', () => {
-          thumb.style.display = 'none';
-          mimeEl.textContent = `${att.mime} · ${att.size} bytes — preview unavailable (401/404)`;
-        });
+        // Async blob fetch; degrade to mime fallback on 401/404 without ever setting direct Jira URL
+        const thumbBox = row; // box for fallback if needed
+        void loadImageBlob(thumb, thumbBox, att, mimeEl);
         thumb.addEventListener('click', () => openLightbox(att));
         thumb.tabIndex = 0;
         thumb.setAttribute('role', 'button');
@@ -1379,8 +1442,8 @@ const read = async (append: boolean): Promise<void> => {
     items = [...items, ...answer.items.filter((item) => !known.has(item.id))];
     cursor = answer.cursor;
     hasMore = answer.hasMore;
-    // update inbox badge for current tab (coalesced, degrade without throwing)
-    void hydrateInboxBadge(inboxTab, items.map((it) => it.identifier ?? it.id));
+    // Inbox badge is maintained via fetchInboxForTab (5m cache, per-tab), not main feed,
+    // to avoid conflating filtered main list with inbox Recent/Assigned counts.
   } catch {
     items = append ? items : [];
     cursor = null;

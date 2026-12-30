@@ -27,6 +27,8 @@ import {
   truncate,
 } from './jira-api.ts';
 import { epicChildrenJql, epicLinkFieldId, isEpicIssueType, isIssueKey, mapPriorityName, mapStatusCategory, schemaCustomFieldId } from './jira.ts';
+import { isImageMime } from '../lib/is-image-mime.ts';
+export { isImageMime };
 
 const itemUrl = (instance: string, key: string): string => `${instance.replace(/\/+$/, '')}/browse/${seg(key)}`;
 
@@ -128,8 +130,6 @@ export type JiraAttachment = {
   content?: unknown;
   thumbnail?: unknown;
 };
-
-export const isImageMime = (mime: string): boolean => mime.toLowerCase().startsWith('image/');
 
 export const attachmentOf = (
   issue: JiraIssue,

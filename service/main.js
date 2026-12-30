@@ -935,6 +935,7 @@ var stateCondition = (state) => {
     case "open":
       return "statusCategory != Done";
     case "all":
+    case "any":
       return null;
     case "todo":
       return 'statusCategory = "To Do"';
@@ -1392,8 +1393,31 @@ var commentOf = (comment, instance) => {
     author: personOf(comment.author)
   };
 };
-var ISSUE_FIELDS = "summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype";
+var ISSUE_FIELDS = "summary,status,priority,labels,assignee,reporter,project,updated,description,parent,subtasks,issuetype,attachment";
 var LIST_FIELDS = "summary,status,priority,labels,assignee,project,updated";
+var attachmentOf = (issue, instance) => {
+  const raw = issue.fields?.attachment;
+  if (!Array.isArray(raw))
+    return [];
+  const base = instance.replace(/\/+$/, "");
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== "object")
+      return [];
+    const rec = entry;
+    const id = textOf(rec.id);
+    if (!id)
+      return [];
+    const filename = textOf(rec.filename) ?? "attachment";
+    const mime = textOf(rec.mimeType) ?? "application/octet-stream";
+    const sizeRaw = rec.size;
+    const size = typeof sizeRaw === "number" ? sizeRaw : Number(sizeRaw) || 0;
+    const content = textOf(rec.content);
+    const thumb = textOf(rec.thumbnail);
+    const url = content ?? `${base}/rest/api/3/attachment/content/${seg(id)}`;
+    const thumbUrl = thumb ?? null;
+    return [{ id: truncate(id, 1024), filename: truncate(filename, 256), mime: truncate(mime, 256), size, url: truncate(url, 2048), thumbUrl: thumbUrl ? truncate(thumbUrl, 2048) : null }];
+  });
+};
 var CUSTOM_FIELD_TTL_MS = 5 * 60 * 1000;
 var customFieldsCache = new Map;
 var siteCustomFields = async (call) => {
@@ -1553,6 +1577,21 @@ var loadItem = async (call, id, withComments) => {
   const progress = progressOf(shown, truncated);
   if (progress)
     item.progress = progress;
+  try {
+    const attachments = attachmentOf(issue, call.instance);
+    if (attachments.length > 0) {
+      const existing = item.fields ?? [];
+      const capacity = Math.max(0, 20 - existing.length);
+      const attachmentFields = attachments.slice(0, capacity).map((a) => ({
+        id: `attachment:${a.id}`,
+        label: truncate(a.filename, 128),
+        value: truncate(`${a.mime} ${a.size}`, 1024)
+      }));
+      if (attachmentFields.length > 0) {
+        item.fields = [...existing, ...attachmentFields];
+      }
+    }
+  } catch {}
   if (withComments) {
     const answer = await api(call, "GET", `/rest/api/3/issue/${seg(summary.identifier)}/comment`, { query: { maxResults: "100", orderBy: "-created" } });
     const comments = (answer.comments ?? []).flatMap((comment) => {
@@ -1932,6 +1971,7 @@ var readBody = (req) => new Promise((resolve, reject) => {
   req.on("end", () => resolve(body));
   req.on("error", reject);
 });
+var instanceHandleCache = new Map;
 var server = http.createServer((req, res) => {
   if (req.headers.authorization !== `Bearer ${serviceToken}`) {
     send(res, 401, { error: "unauthorized" });
@@ -1940,6 +1980,44 @@ var server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   if (url.pathname === "/health" && req.method === "GET") {
     send(res, 200, { ok: true });
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/rest/api/3/attachment/content/")) {
+    const id = url.pathname.slice("/rest/api/3/attachment/content/".length);
+    if (!id || /[?#]/.test(id)) {
+      send(res, 400, { error: "bad attachment id" });
+      return;
+    }
+    const instanceHeader = req.headers["x-jira-instance"];
+    const handleHeader = req.headers["x-jira-handle"];
+    const instance = instanceHeader?.trim() || null;
+    const handle = handleHeader?.trim() || (instance ? instanceHandleCache.get(instance) ?? null : null);
+    if (!instance || !handle) {
+      send(res, 400, { error: "missing instance/handle" });
+      return;
+    }
+    const call = { instance, handle };
+    (async () => {
+      try {
+        const response = await outbound().request(call.handle, {
+          method: "GET",
+          path: `/rest/api/3/attachment/content/${seg(id)}`,
+          headers: { accept: "image/*, application/octet-stream" }
+        });
+        if (response.status >= 400) {
+          send(res, response.status, { error: response.body.slice(0, 500) });
+          return;
+        }
+        const bodyBuf = Buffer.from(response.body, "binary");
+        res.writeHead(response.status, {
+          "Content-Type": response.headers?.["content-type"] ?? response.headers?.["Content-Type"] ?? "application/octet-stream",
+          "Content-Length": bodyBuf.length.toString()
+        });
+        res.end(bodyBuf);
+      } catch (e) {
+        send(res, 502, { error: e instanceof Error ? e.message.slice(0, 500) : "proxy error" });
+      }
+    })();
     return;
   }
   if (url.pathname !== TRACKER_PROVIDER_PATH || req.method !== "POST") {
@@ -1956,6 +2034,7 @@ var server = http.createServer((req, res) => {
       send(res, 200, { ok: true, data: { account: null } });
       return;
     }
+    instanceHandleCache.set(request.session.instance, request.session.handle);
     send(res, 200, await answer(request.method, { instance: request.session.instance, handle: request.session.handle }, request.input, request.session.account?.id ?? null));
   }).catch(() => send(res, 500, { error: "could not read the request" }));
 });

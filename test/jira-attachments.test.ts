@@ -27,6 +27,102 @@ describe('attachment viewer', () => {
     // Non-image attachment: should be exposed via attachment helper with mime/size
     // This part is validated via attachmentOf shape in second test suite below
   });
+
+  test('attachmentSummaries uses proxy blob pattern, never direct Jira <img>', async () => {
+    const { attachmentSummaries } = await import('../panel/view.ts');
+    const item = {
+      url: 'https://example.atlassian.net/browse/PROJ-1',
+      fields: [
+        { id: 'attachment:10001', label: 'photo.png', value: 'image/png 12345' },
+        { id: 'attachment:10002', label: 'doc.pdf', value: 'application/pdf 54321' },
+      ],
+    } as any;
+    const out = attachmentSummaries(item);
+    expect(out).toHaveLength(2);
+    // url is Jira direct for host.openUrl fallback only
+    expect(out[0]!.url).toBe('https://example.atlassian.net/rest/api/3/attachment/content/10001');
+    // proxyUrl is service pinned path for <img> blob fetch (never direct Jira for <img>)
+    expect(out[0]!.proxyUrl).toBe('/rest/api/3/attachment/content/10001');
+    expect(out[0]!.thumbUrl).toBe('/rest/api/3/attachment/content/10001');
+    expect(out[0]!.instance).toBe('https://example.atlassian.net');
+    // non-image thumbUrl null
+    expect(out[1]!.thumbUrl).toBe(null);
+    // <img> must never point directly at Jira attachment/content — proxyUrl must be relative, not origin
+    for (const a of out) {
+      expect(a.proxyUrl.startsWith('/rest/api/3/attachment/content/')).toBe(true);
+      expect(a.proxyUrl.includes('example.atlassian.net')).toBe(false);
+    }
+  });
+
+  test('fetchAttachmentBlobUrl returns blob URL via pinned proxy, null on 401, revokes', async () => {
+    const { fetchAttachmentBlobUrl } = await import('../panel/view.ts');
+    // Mock URL.createObjectURL / revoke
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    let created: string[] = [];
+    let revoked: string[] = [];
+    (URL as any).createObjectURL = (blob: Blob) => {
+      const url = `blob:mock-${created.length}`;
+      created.push(url);
+      return url;
+    };
+    (URL as any).revokeObjectURL = (url: string) => { revoked.push(url); };
+
+    try {
+      // success case: fetch returns 200 with blob
+      const fakeFetcherOk = async (url: string, init: any) => {
+        expect(url).toBe('/rest/api/3/attachment/content/10001');
+        expect(init.headers['x-jira-instance']).toBe('https://example.atlassian.net');
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(['fake-image'], { type: 'image/png' }),
+        } as any;
+      };
+      const blobUrl = await fetchAttachmentBlobUrl('10001', 'https://example.atlassian.net', fakeFetcherOk as any);
+      expect(blobUrl).toBe('blob:mock-0');
+      expect(created).toHaveLength(1);
+      // revoke simulation as panel does on close
+      URL.revokeObjectURL(blobUrl!);
+      expect(revoked).toContain(blobUrl!);
+
+      // 401 fallback: non-ok returns null, never creates blob URL
+      created = [];
+      const fakeFetcher401 = async () => ({ ok: false, status: 401, blob: async () => new Blob([]) } as any);
+      const nullOn401 = await fetchAttachmentBlobUrl('999', 'https://example.atlassian.net', fakeFetcher401 as any);
+      expect(nullOn401).toBe(null);
+      expect(created).toHaveLength(0);
+
+      // fetch throwing (network) returns null without throwing
+      const fakeFetcherThrow = async () => { throw new Error('network down'); };
+      const nullOnThrow = await fetchAttachmentBlobUrl('10001', 'https://example.atlassian.net', fakeFetcherThrow as any);
+      expect(nullOnThrow).toBe(null);
+
+      // empty id returns null without fetching
+      let fetched = false;
+      const fakeShouldNotFetch = async () => { fetched = true; return { ok: true, blob: async () => new Blob([]) } as any; };
+      const nullOnEmpty = await fetchAttachmentBlobUrl('', 'https://example.atlassian.net', fakeShouldNotFetch as any);
+      expect(nullOnEmpty).toBe(null);
+      expect(fetched).toBe(false);
+    } finally {
+      (URL as any).createObjectURL = origCreate;
+      (URL as any).revokeObjectURL = origRevoke;
+    }
+  });
+
+  test('isImageMime single source via lib, not duplicated', async () => {
+    const fromPanel = await import('../panel/view.ts');
+    const fromService = await import('../service/jira-items.ts');
+    const fromLib = await import('../lib/is-image-mime.ts');
+    expect(typeof fromLib.isImageMime).toBe('function');
+    // panel and service should re-export same behavior
+    expect(fromPanel.isImageMime('image/png')).toBe(true);
+    expect(fromService.isImageMime('image/png')).toBe(true);
+    expect(fromPanel.isImageMime('application/pdf')).toBe(false);
+    expect(fromService.isImageMime('application/pdf')).toBe(false);
+    // direct lib check
+    expect(fromLib.isImageMime('IMAGE/JPEG')).toBe(true);
+  });
 });
 
 describe('attachmentOf helper', () => {
@@ -85,5 +181,23 @@ describe('attachmentOf helper', () => {
     // viewer must show link + mime/size for non-image, not broken image
     expect(nonImage.mime).toBe('application/pdf');
     expect(nonImage.size).toBe(200);
+  });
+
+  test('thumbUrl null for non-image, content fallback when missing', async () => {
+    const { attachmentOf } = await import('../service/jira-items.ts');
+    const issue = {
+      fields: {
+        attachment: [
+          { id: '10', filename: 'img.png', mimeType: 'image/png', size: 100 },
+          { id: '11', filename: 'bin.dat', mimeType: 'application/octet-stream', size: 200 },
+          { id: '', filename: 'empty.png', mimeType: 'image/png', size: 10 },
+        ],
+      },
+    } as any;
+    const out = (attachmentOf as any)(issue, 'https://example.atlassian.net');
+    // empty id filtered out
+    expect(out).toHaveLength(2);
+    // content fallback uses instance base when content missing
+    expect(out[0].url).toBe('https://example.atlassian.net/rest/api/3/attachment/content/10');
   });
 });

@@ -517,6 +517,12 @@ const readBody = (req: http.IncomingMessage): Promise<string> => new Promise((re
   req.on('error', reject);
 });
 
+// Instance -> handle cache for pinned attachment proxy.
+// Tracker calls (items.list/get) populate this; the panel's fetch then needs only
+// x-jira-instance, not x-jira-handle, so the 400 unreachable contract is fixed.
+// No new cap — still pinned to call.instance from a prior authed call.
+const instanceHandleCache = new Map<string, string>();
+
 const server = http.createServer((req, res) => {
   if (req.headers.authorization !== `Bearer ${serviceToken}`) {
     send(res, 401, { error: 'unauthorized' });
@@ -538,15 +544,11 @@ const server = http.createServer((req, res) => {
       send(res, 400, { error: 'bad attachment id' });
       return;
     }
-    // The handle/instance come from the tracker request body in other reads,
-    // but for attachment we reuse the same Bearer serviceToken gate and
-    // require instance/handle via headers (panel can pass via host.tracker
-    // proxy path). If headers missing, degrade with 400 rather than proxy leak.
-    // For local-first, panel reconstructs URL from item.url origin and fetches
-    // via service's outbound — pinned to call.instance.
-    // As a fallback, if headers absent, refuse with 400 so panel shows link+mime.
-    const instance = req.headers['x-jira-instance'] as string | undefined;
-    const handle = req.headers['x-jira-handle'] as string | undefined;
+    const instanceHeader = req.headers['x-jira-instance'] as string | undefined;
+    const handleHeader = req.headers['x-jira-handle'] as string | undefined;
+    const instance = instanceHeader?.trim() || null;
+    // Prefer explicit handle header, else lookup cached handle for instance.
+    const handle = handleHeader?.trim() || (instance ? instanceHandleCache.get(instance) ?? null : null);
     if (!instance || !handle) {
       send(res, 400, { error: 'missing instance/handle' });
       return;
@@ -563,11 +565,14 @@ const server = http.createServer((req, res) => {
           send(res, response.status, { error: response.body.slice(0, 500) });
           return;
         }
+        // Preserve binary: host relays body as string; treat as binary (latin1) bytes
+        // to avoid utf8 corruption of image data. Content-Length must match bytes.
+        const bodyBuf = Buffer.from(response.body, 'binary');
         res.writeHead(response.status, {
-          'Content-Type': response.headers?.['content-type'] ?? 'application/octet-stream',
-          'Content-Length': Buffer.byteLength(response.body, 'utf8').toString(),
+          'Content-Type': response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? 'application/octet-stream',
+          'Content-Length': bodyBuf.length.toString(),
         });
-        res.end(response.body);
+        res.end(bodyBuf);
       } catch (e) {
         send(res, 502, { error: e instanceof Error ? e.message.slice(0, 500) : 'proxy error' });
       }
@@ -591,6 +596,8 @@ const server = http.createServer((req, res) => {
       send(res, 200, { ok: true, data: { account: null } });
       return;
     }
+    // Cache instance->handle for subsequent attachment proxy fetches (panel only sends instance)
+    instanceHandleCache.set(request.session.instance, request.session.handle);
     send(res, 200, await answer(
       request.method,
       { instance: request.session.instance, handle: request.session.handle },

@@ -6,6 +6,9 @@ import type {
   GuestTrackerItemSummary,
 } from '@openchamber/sdk';
 
+import { isImageMime } from '../lib/is-image-mime.ts';
+export { isImageMime };
+
 export type PanelTone = 'neutral' | 'primary' | 'info' | 'success' | 'warning' | 'error';
 
 /** The state badge tone per category, the way the board colors them. */
@@ -64,39 +67,70 @@ export const rowOf = (item: GuestTrackerItemSummary, now: number = Date.now()): 
   },
 });
 
-export const isImageMime = (mime: string): boolean => mime.toLowerCase().startsWith('image/');
-
 export type AttachmentSummary = {
   id: string;
   filename: string;
   mime: string;
   size: number;
-  url: string;
-  thumbUrl: string | null;
+  url: string; // Jira URL for host.openUrl fallback (direct, never for <img>)
+  proxyUrl: string; // service proxy URL for blob fetch (pinned, never direct Jira for <img>)
+  thumbUrl: string | null; // proxyUrl if image, else null (kept for compat)
+  instance: string; // origin base for x-jira-instance header
+};
+
+const instanceBaseOf = (url: string | null | undefined): string => {
+  if (typeof url !== 'string' || url === '') return '';
+  try {
+    return new URL(url).origin.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
 };
 
 export const attachmentSummaries = (item: GuestTrackerItem): AttachmentSummary[] => {
   const fields = item.fields ?? [];
   const out: AttachmentSummary[] = [];
-  // Derive instance base from item.url for proxy URL construction
-  let origin = '';
-  try {
-    if (item.url) origin = new URL(item.url).origin;
-  } catch {}
-  const base = origin ? origin.replace(/\/+$/, '') : '';
+  const origin = instanceBaseOf(item.url);
   for (const field of fields) {
     if (!field.id.startsWith('attachment:')) continue;
     const id = field.id.slice('attachment:'.length);
     if (!id) continue;
     const filename = field.label || 'attachment';
-    // value is "mime size"
     const parts = field.value.trim().split(/\s+/);
     const mime = parts[0] ?? 'application/octet-stream';
     const size = Number(parts[1]) || 0;
-    const url = base ? `${base}/rest/api/3/attachment/content/${encodeURIComponent(id)}` : `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
-    out.push({ id, filename, mime, size, url, thumbUrl: isImageMime(mime) ? url : null });
+    // Jira URL for fallback openUrl only; proxyUrl for <img> via pinned service
+    const jiraUrl = origin ? `${origin}/rest/api/3/attachment/content/${encodeURIComponent(id)}` : `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+    const proxyUrl = `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+    const thumbViaProxy = isImageMime(mime) ? proxyUrl : null;
+    out.push({ id, filename, mime, size, url: jiraUrl, proxyUrl, thumbUrl: thumbViaProxy, instance: origin });
   }
   return out;
+};
+
+/** Fetch an attachment via the pinned service proxy → blob URL.
+ *  Uses GET /rest/api/3/attachment/content/{id} with x-jira-instance header
+ *  (service looks up handle from instance->handle cache, no new cap).
+ *  Returns a blob: URL that must be revoked by the caller, or null on 401/404.
+ *  Never sets <img>.src to a direct Jira URL. */
+export const fetchAttachmentBlobUrl = async (
+  id: string,
+  instance: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<string | null> => {
+  if (!id) return null;
+  const proxy = `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+  try {
+    const res = await fetcher(proxy, {
+      headers: instance ? { 'x-jira-instance': instance } : {},
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    // non-image mime still returns blob but caller should show link+mime; we still return blob for image path
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
 };
 
 /** The item detail as label/value pairs, for the panel's peek section. */
@@ -350,13 +384,15 @@ export const inboxFilters = (tab: InboxTab): { state: string; people: 'me' | 'an
   return { state: 'open', people: 'me', priority: 'all', containerId: null };
 };
 
-export const inboxBadgeKey = (account: string | null): string => {
+export const inboxBadgeKey = (account: string | null, tab?: string): string => {
   const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  if (typeof tab === 'string' && tab !== '') return `jira:inbox:read:${name}:${tab}`;
   return `jira:inbox:read:${name}`;
 };
 
-export const inboxSeenKey = (account: string | null): string => {
+export const inboxSeenKey = (account: string | null, tab?: string): string => {
   const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  if (typeof tab === 'string' && tab !== '') return `jira:inbox:seen:${name}:${tab}`;
   return `jira:inbox:seen:${name}`;
 };
 
