@@ -304,19 +304,22 @@ Ordered by what unlocks the most:
    Still blocked upstream by
    [openchamber#7646](https://github.com/openchamber/openchamber/issues/7646):
    guest trackers have no API origin.
-2. **Create and edit issues** — new items, assignee, priority, labels, and
-   description edits
-   ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). OpenChamber's
-   tracker contract has no create or update method, so this starts upstream in
-   [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647).
-3. **Open the host's issue detail from the rail panel**
-   ([#55](https://github.com/pgquiles/openchamber-jira/issues/55)) — the panel
-   peeks at the issue and links it into the chat; opening the real detail tab
-   needs an upstream host API
-   ([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966)).
+2. **Create and edit + triage caps (batch) — items.create/update, assign, watchers, links, attachments, worklog**
+   ([#2](https://github.com/pgquiles/openchamber-jira/issues/2)). Proposal
+   [2026-12-30 tracker create/update batch](docs/proposals/2026-12-30-tracker-create-update-batch.md)
+   extends the tracker contract with `items.create`/`items.update` and
+   capability-gated `assign`, `watchers`, `links`, `attachments`, `worklog`;
+   tracked upstream in
+   [openchamber#7647](https://github.com/openchamber/openchamber/issues/7647)
+   (follow-ups 2026-12-18 and 2026-12-29; see proposal § References).
 
-**Done upstream:** several Jira sites per OpenChamber. The tracker host keeps a
-site with each account
+**Done upstream:** **Open the host's issue detail from the rail panel**
+([#55](https://github.com/pgquiles/openchamber-jira/issues/55)) — the panel
+peeks at the issue and links it into the chat; opening the real detail tab now
+uses the upstream host API
+([openchamber#8966](https://github.com/openchamber/openchamber/issues/8966))
+via `Open issue`. Several Jira sites per OpenChamber also done: the tracker
+host keeps a site with each account
 ([openchamber#7653](https://github.com/openchamber/openchamber/issues/7653),
 [#7815](https://github.com/openchamber/openchamber/pull/7815)); the 0.3.4 run
 verified the two-site path live on 2.10.2
