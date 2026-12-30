@@ -16,6 +16,9 @@ No blocking contradictions. Proceed to T1.
 
 ## Tasks
 - [x] Task 1: #92 dashboard — groups + storage + site/docs (340 pass, check-guest ready)
-- [ ] Task 2: #91 + #82 bulk state-only — paste unfurl + checkbox bar
+- [x] Task 2: #91 + #82 bulk state-only — paste unfurl + checkbox bar (358 pass, verify green, commit c26c0e8)
 
 Task 1 review: Needs fixes (612d6ec) — Important: source-grep tests not behavioral, watcher query cast undocumented; Minor: missing panel-view.test.ts, badge type, cacheKey docs, placement, 429
+
+Task 1: complete (commits 654283a..818fd09, review approved after fix — behavioral tests + HOST_REJECTED)
+Task 2: complete (commit c26c0e8, report task-2-report.md) — Step 1-8 done: parseJiraUrl/deepLinkMarkdown + linkCache + bulk checkbox bar + pane wiring + docs + verify
