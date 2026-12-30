@@ -1,7 +1,7 @@
 # Mobile — phone tab + thumb workflow (B) — local wave for openchamber-jira
 
 **Date:** 2026-12-30
-**Status:** Draft — Approach B picked, ready for plan
+**Status:** Approved — Approach B picked, builder check resolved, ready for plan
 **Author:** openchamber-jira wave 2 (consumer: Jira Cloud tracker extension)
 **Branch:** `main` (spec-only, no code)
 **Related:** #96 phone layout (C folded), #103 swipe/bottom-sheet/pull/offline (B), #98-102 OS integration (A deferred), `panel/main.ts:5219340` keyboard/palette/viewer/inbox, `panel/keyboard-router.ts`, `service/jira-items.ts` + `service/main.ts:54` pinned proxy, `package.json` `engines >=2.10.0`, `openchamber#7647` + batch proposal §3.6, `v0.8.0` + `5219340` shipped, docs `https://docs.openchamber.dev/extensions/#on-the-phone`
@@ -73,7 +73,25 @@ B + local UI shells for camera picker (disabled until #79), share sheet recent p
 * Non-code file map: `package.json` manifest, `panel/main.ts`, `panel/view.ts`, `panel/keyboard-router.ts`, `panel/index.html`, `site/index.html`, `site/docs.html`, `README.md`, `test/panel-phone.test.ts`, `test/panel-view.test.ts`.
 * Open question for partner: should offline FAB show badge count of queued drafts (same ghost badge as inbox), or just FAB without count? Builder can decide as call (suggest badge).
 
+## Builder check — resolution (2026-12-30)
+
+Answered already (project + code search — in doc as binding):
+* **Phone tab host support:** `sdk 2.10.2` + `engines >=2.10.0` + docs `extensions/#on-the-phone` + `sdk/scripts/check-guest.ts` is source of truth; manifest key validated via `npm run check`, not invented. If host 2.10.2 phone tab flag not yet in stable host, feature is “docs-verified” with browser fallback noted — no new host relay.
+* **Pull-to-refresh coalescing:** no existing 1m dedup in `service/jira-items.ts`; only `createInboxCache(5m)` + 1m `setInterval` skip `document.hidden` from inbox wave. T2 adds panel-side 1m dedup timer for pull, reusing same coalesce + 429 3×10s pattern — small new code, no service cap.
+
+Minor — settled as builder’s call (marked):
+* **Storage persistence:** `host.storage` per-account persistent as proven in #70 (`jira:recent:${account}`) + #85 (`jira:inbox:read:${account}:${tab}`); missing/quota degrades to in-memory without throw, cap 50 queued drafts, evict oldest.
+* **Bottom-sheet content:** reuse desktop viewer `detailRows` + Actions + calendar intent, just in sheet layout via same `overlayStack` — no new component, same pinned-proxy thumb handling.
+* **Calendar intent:** date-only `dueDate` → all-day local via Google Calendar URL + `host.openUrl`, single-day, no time, no ICS; local TZ via `service/adf.ts` already, off-by-one avoided by not using UTC midnight timed event.
+* **Haptics:** `navigator.vibrate` (Android) with no-op fallback + `host.toast` hint; iOS host no-op is fine — not a blocker.
+* **FAB badge:** show ghost badge count of queued drafts (same pattern as inbox badge) — builder’s call, cheap.
+
+Theirs — partner decided (binding, changes plan):
+* **Swipe semantics → Open picker (picked):** swipe-right opens state picker in bottom-sheet preview, swipe-left opens assign-to-me preview; both gated on `capabilities` (needs `openchamber#7647` batch §3.6) with toast “Connect Jira / update extension”, no auto-transition inference — avoids inventing workflow order for custom Jira workflows.
+* **Offline required fields → Best-effort + failure inbox (picked):** queue minimal `{containerId/projectKey, summary, priority, assignee}` as `jira:offline-queue:${account}`; on sync `createmeta` validates per project/issueType, 400 surfaces `field+id` in queue UI with “fix and retry”, no duplicate on 429, no sync without explicit Sync click — no per-project pre-cache in this wave.
+* **Phone host check → Ship + docs-verify (picked):** ship manifest opt-in per `sdk 2.10.2` `check-guest`, responsive stack/44px, and note “requires host ≥2.10.0 with phone panel flag, else browser fallback” in Limits/Docs — do not block on host release.
+
 ## Open questions for partner (none block plan)
 
-* Do you want `priority: high` on #96 now that it gates all mobile, or keep backlog label triage later?
-* Should haptic use `navigator.vibrate` (Android) + iOS `Haptics` via host no-op fallback, or just `host.toast` haptic hint? Builder can pick local fallback.
+* Do you want `priority: high` on #96 now that it gates all mobile, or keep backlog label triage later? Left to you — builder keeps no priority in this wave.
+* Haptics fallback settled above as `navigator.vibrate` + toast — no further question.
