@@ -128,6 +128,20 @@ export const presetToFilters = (id: string): PresetFilters => {
   };
 };
 
+export const PRESET_LABELS: ReadonlySet<string> = new Set(PRESET_DEFS.map((p) => p.label));
+
+export const recentKey = (accountName: string | null): string => `jira:recent:${accountName ?? 'anon'}`;
+
+export const shouldStoreRecent = (value: string): boolean => {
+  const t = value.trim();
+  return t.length > 0 && t.length <= 100 && !PRESET_LABELS.has(t);
+};
+
+export const dedupeRecent = (list: string[], value: string): string[] => {
+  const filtered = list.filter((v) => v !== value);
+  return [value, ...filtered].slice(0, 3);
+};
+
 /** Uppercase-only `KEY-number` match (e.g. `PROJ-123`). Global (`/g`) for `String#match` scanning; do not use with `RegExp#test` without resetting `lastIndex = 0`. For case-insensitive input, use `detectKeys` which uppercases before validating with `KEY_RE`. */
 export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
 

@@ -17,13 +17,16 @@ import {
 import {
   branchHintFor,
   createPreviewCache,
+  dedupeRecent,
   detectKeys,
   KEY_RE,
   PEOPLE_OPTIONS,
   detailRows,
   PRESET_DEFS,
   presetToFilters,
+  recentKey,
   rowOf,
+  shouldStoreRecent,
   stateOptionsOf,
   summarizeForChat,
 } from './view.ts';
@@ -101,6 +104,7 @@ style.textContent = `
   .oc-jql-warning { color: var(--oc-warning, #b06000); font-size: 11px; }
   .oc-jql-actions { display: flex; gap: 8px; }
   .oc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .oc-recents { display: flex; flex-wrap: wrap; gap: 6px; }
 `;
 document.head.append(style);
 
@@ -162,6 +166,76 @@ let updatePreview: (value: string) => void = () => {};
 let searchField: ReturnType<typeof mountSearchField>;
 const presetBox = el('div', 'oc-presets');
 filters.append(presetBox);
+const recentBox = el('div', 'oc-recents');
+recentBox.style.display = 'none';
+filters.append(recentBox);
+
+let recent: string[] = [];
+let recentTimer: ReturnType<typeof setTimeout> | null = null;
+
+const getRecentKey = (): string => recentKey(accountName);
+
+const paintRecent = (): void => {
+  recentBox.replaceChildren();
+  if (recent.length === 0) {
+    recentBox.style.display = 'none';
+    return;
+  }
+  recentBox.style.display = '';
+  for (const value of recent) {
+    mountButton(recentBox, {
+      label: value,
+      variant: 'ghost',
+      size: 'xs',
+      onClick: () => {
+        // Offline must still update UI
+        search = value;
+        query = value;
+        searchField.update({ value: search });
+        updatePreview(search);
+        void reload();
+      },
+    });
+  }
+  mountButton(recentBox, { label: 'Clear recent', variant: 'ghost', size: 'xs', onClick: () => void clearRecent() });
+};
+
+const clearRecent = async (): Promise<void> => {
+  recent = [];
+  paintRecent();
+  try {
+    await host.storage.delete(getRecentKey());
+  } catch {}
+};
+
+const hydrateRecent = async (): Promise<void> => {
+  try {
+    const stored = await host.storage.get(getRecentKey());
+    if (Array.isArray(stored)) {
+      const cleaned = (stored as unknown[]).filter((v): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 100).slice(0, 3);
+      recent = cleaned;
+    } else {
+      recent = [];
+    }
+  } catch {
+    recent = [];
+  }
+  paintRecent();
+};
+
+const scheduleRecentPersist = (value: string): void => {
+  if (!shouldStoreRecent(value)) return;
+  const trimmed = value.trim();
+  if (recentTimer) clearTimeout(recentTimer);
+  recentTimer = setTimeout(async () => {
+    recent = dedupeRecent(recent, trimmed);
+    paintRecent();
+    try {
+      await host.storage.set(getRecentKey(), recent);
+    } catch {}
+  }, 200);
+};
+
 const applyPreset = (id: string): void => {
   const f = presetToFilters(id);
   // Offline must still update UI — do not early-return on !connected for filter updates
@@ -176,6 +250,7 @@ const applyPreset = (id: string): void => {
   if (f.jql) {
     void host.toast({ kind: 'info', message: f.jql, copy: { text: f.jql } }).catch(() => {});
   }
+  scheduleRecentPersist(search);
   void reload();
 };
 for (const p of PRESET_DEFS) {
@@ -237,6 +312,7 @@ searchField = mountSearchField(filters, {
     query = value.trim() === '' ? null : value.trim();
     scheduleSuggest(value);
     updatePreview(value);
+    scheduleRecentPersist(value);
     void reload();
   },
 });
@@ -375,6 +451,7 @@ host.onReady((context) => {
   void host.tracker.filters().then((answer) => {
     stateSelect.update({ options: stateOptionsOf(answer.stateFilters) });
   });
+  void hydrateRecent();
   refresh();
 });
 
@@ -383,6 +460,7 @@ host.onConnection((connection) => {
   accountName = connection.connected ? connection.account : null;
   paintStatus();
   applyButton.update({ disabled: !connected || !!latestPreview.warning || !latestPreview.jql });
+  void hydrateRecent();
   if (!connection.connected) {
     items = [];
     cursor = null;
