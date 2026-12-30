@@ -50,7 +50,8 @@ describe('attachment viewer', () => {
     // <img> must never point directly at Jira attachment/content — proxyUrl must be relative, not origin
     for (const a of out) {
       expect(a.proxyUrl.startsWith('/rest/api/3/attachment/content/')).toBe(true);
-      expect(a.proxyUrl.includes('example.atlassian.net')).toBe(false);
+      expect(a.proxyUrl.startsWith('https://')).toBe(false);
+      expect(a.proxyUrl.startsWith('http://')).toBe(false);
     }
   });
 
