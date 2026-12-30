@@ -228,6 +228,33 @@
           <span class="callout-title">Dashboard collapsed storage</span>
           <p>Collapsed groups are stored per-account in <code>host.storage</code> under <code>jira:dashboard:collapsed:${'{'}account{'}'}</code>. When <code>host.storage</code> throws (quota), the panel keeps collapsed state in an in-memory Map for the session, so a quota error never breaks the UI.</p>
         </div>
+        <h3 id="links">Deep links — paste unfurl (#91)</h3>
+        <p>Paste a Jira URL into the search field (<code>paste</code> + <code>drop</code>): <code>/browse/KEY</code> or <code>?selectedIssue=KEY</code> — validates pinned host (<code>*.atlassian.net</code> + custom Jira host, exact <code>hostOrigin</code> or sub-domain), strips extra query to <code>${'{'}origin{'}'}/browse/${'{'}KEY{'}'}</code>, extracts <code>key-number</code> via <code>/\b[A-Z][A-Z0-9]+-\d+\b/gi</code> + <code>isJiraKey</code>/<code>KEY_RE</code>:</p>
+        <table>
+          <thead><tr><th>Input</th><th>Parsed key</th><th>URL</th></tr></thead>
+          <tbody>
+            <tr><td><code>https://acme.atlassian.net/browse/ENG-1</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://acme.atlassian.net/browse/ENG-1?focusedCommentId=123</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://acme.atlassian.net/jira/software/c/projects/ENG/issues/ENG-1?selectedIssue=ENG-1</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://evil.com/browse/ENG-1</code></td><td>not pinned host → <code>null</code> (no unfurl, plain paste)</td><td>—</td></tr>
+          </tbody>
+        </table>
+        <p>On match, fetches title via <code>host.tracker.get(key)</code> with 5m <code>linkCache</code> (reuse <code>inboxCache</code> pattern, <code>document.hidden</code> aware), copies <code>[[KEY](url) Title]</code> via <code>deepLinkMarkdown(key,title,url)</code> and toasts <code>Copied [[KEY](url) Title]</code>. Detail + palette offer <strong>Copy link</strong> (same helper, no second keydown). Unfurl 401/404 → plain link (<code>[[KEY](url) KEY]</code>) with no error toast; unknown host → plain link, no error. No <code>host.fetch</code> — only <code>host.tracker</code>/<code>host.storage</code>/<code>host.compose</code>/<code>host.openUrl</code>/<code>host.toast</code>.</p>
+        <h3 id="bulk">Bulk triage — checkbox bar (state-only, #82)</h3>
+        <p>Checkbox per row (44px target) with <code>Shift+click</code> range via <code>bulkAddRange</code>/<code>lastClickedIndex</code> and <code>Ctrl/Cmd+click</code> toggle via <code>bulkToggle</code>/<code>bulkIsSelected</code>; bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via existing palette <code>pushOverlay</code>/<code>overlayStack</code> (single <code>document.keydown</code> via <code>keyboard-router</code>, no second listener):</p>
+        <table>
+          <thead><tr><th>Action</th><th>Behaviour</th></tr></thead>
+          <tbody>
+            <tr><td>Checkbox click</td><td>Toggle <code>selectedIds</code> Set; 44px <code>minHeight/minWidth</code>, no Assign/label</td></tr>
+            <tr><td>Shift+click</td><td>Range add between <code>lastClickedIndex</code> and clicked index (<code>shiftKey</code>)</td></tr>
+            <tr><td>Ctrl/Cmd+click</td><td>Toggle single id (<code>ctrlKey</code>/<code>metaKey</code>)</td></tr>
+            <tr><td>Esc</td><td>Clears <code>selectedIds</code> via <code>keyboard-router</code> <code>clearBulkSelection</code>, hides bar</td></tr>
+            <tr><td>Filter change / reload</td><td>Clears <code>selectedIds</code>, hides bar, no stale <code>identifier</code> write</td></tr>
+            <tr><td>Move to …</td><td>State picker overlay → loops <code>host.tracker.items.updateState({identifier, state})</code> per id, gated by <code>hasStateUpdateCap</code>/<code>stateUpdate</code> (toast <code>Connect Jira / update extension</code> when missing, no write)</td></tr>
+            <tr><td>429 per-item</td><td>3×10s retry per <code>identifier</code> (coalesced, one toast) → <code>Moved 4/5 — 1 missing transition</code>; 400 <code>missing transition</code> counted separately</td></tr>
+          </tbody>
+        </table>
+        <p>Watching 400 fallback: <code>watcher = currentUser()</code> denied → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. <code>host.storage</code> quota → in-memory Map fallback, no throw; <code>document.hidden</code> + 429 degrade without throw; <code>npm run verify</code> green. Hide Assign/label entirely (bulk state-only).</p>
       </section>
 
       <section id="on-the-phone">

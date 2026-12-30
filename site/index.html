@@ -114,7 +114,7 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">What it does</span>
-          <h2>Fifteen ways it removes<br>the <em>tab switch.</em></h2>
+          <h2>Seventeen ways it removes<br>the <em>tab switch.</em></h2>
         </div>
         <div class="intro">
           <p>The extension plugs into OpenChamber's tracker contract and ships its own rail panel. Jira issues turn up beside the chat, on the board's <strong>Jira</strong> tab, in the composer picker, in linked sessions, in live states, and in the account card — with Jira remaining the source of truth.</p>
@@ -195,6 +195,16 @@
           <span class="num">15</span>
           <h3>Dashboard — My Work</h3>
           <p>Dashboard groups at the top of the rail panel: <strong>Assigned to me</strong> (<code>assignee = currentUser()</code>), <strong>Watching</strong> (<code>watcher = currentUser()</code>), <strong>Reported by me</strong> (<code>reporter = currentUser()</code>), <strong>Recent</strong> (<code>(assignee OR reporter) AND updated&gt;-7d</code>). Each group shows count badge + first 3 keys with state/priority + “View all” applying that filter to the main list. Collapsible per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:${'{'}account{'}'}</code> (quota → in-memory fallback). Reuses 5m <code>inboxCache</code> + 60s <code>document.hidden</code> coalesce; Watching <code>watcher</code> 400 → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. Esc does not close dashboard (only detail/palette). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p>
+        </article>
+        <article class="feature">
+          <span class="num">16</span>
+          <h3>Deep links — paste unfurl</h3>
+          <p>Paste a Jira URL (<code>/browse/KEY</code> or <code>?selectedIssue=KEY</code>) — validates pinned host (<code>*.atlassian.net</code> + custom), strips extra query, extracts <code>key-number</code> via <code>isJiraKey</code>, fetches title via <code>host.tracker.get</code> with 5m <code>linkCache</code>, copies <code>[[KEY](url) Title]</code> with <code>deepLinkMarkdown</code> and toasts <code>Copied [[KEY](url) Title]</code>. 401/404 degrades to plain link (no error toast). Detail + palette offer <strong>Copy link</strong>. <a href="https://github.com/pgquiles/openchamber-jira/issues/91" target="_blank" rel="noopener">#91</a> · <a href="docs.html#links">Links →</a></p>
+        </article>
+        <article class="feature">
+          <span class="num">17</span>
+          <h3>Bulk triage — checkbox bar (state-only)</h3>
+          <p>Checkbox per row (44px target, <code>Shift+click</code> range + <code>Ctrl/Cmd+click</code> toggle, <code>lastClickedIndex</code>), bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via existing palette <code>pushOverlay</code>/<code>overlayStack</code> (no second keydown), loops <code>host.tracker.items.updateState</code> per <code>identifier</code> gated by <code>stateUpdate</code> capability (toast <code>Connect Jira / update extension</code> when missing), 429 3×10s per-item retry with coalesced toast <code>Moved 4/5 — 1 missing transition</code>. <code>Esc</code> clears selection via <code>keyboard-router</code>, filter change clears bar (no stale write). Hide Assign/label entirely. <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82</a> · <a href="docs.html#bulk">Bulk →</a></p>
         </article>
       </div>
     </div>
@@ -390,6 +400,9 @@
         <div class="limit"><span class="lbl">Open issue from the rail panel</span><p>The rail panel shows the issue and links it into the chat; <strong>Open issue</strong> opens the host's detail tab beside the chat on desktop and web (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>). Mini Chat, VS Code and mobile fall back to the browser.</p></div>
         <div class="limit"><span class="lbl">Mobile</span><p>Phone tab requires host ≥2.10.0 with phone panel flag, else browser fallback — see <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> and <a href="docs.html#on-the-phone">On the phone</a>.</p></div>
         <div class="limit"><span class="lbl">Dashboard Watching</span><p>Dashboard <strong>Watching</strong> uses <code>watcher = currentUser()</code> — site denies without <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; shows chip “watching unavailable → #81” with 3 fetches, not duplicate Assigned. Collapsed state per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:{account}</code> (quota → in-memory fallback, 5m cache + 60s <code>document.hidden</code> skip). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p></div>
+        <div class="limit"><span class="lbl">Deep links — paste unfurl</span><p>Paste a Jira URL → validates pinned host (<code>*.atlassian.net</code> + custom), strips query, extracts <code>key-number</code> via <code>isJiraKey</code>, fetches title via <code>host.tracker.get</code> 5m <code>linkCache</code>, copies <code>[[KEY](url) Title]</code> and toasts <code>Copied [[KEY](url) Title]</code>. 401/404 degrades to plain link (no error toast). Detail + palette <strong>Copy link</strong>. Limits: no new host method, pinned proxy origin only. <a href="https://github.com/pgquiles/openchamber-jira/issues/91" target="_blank" rel="noopener">#91</a> · <a href="docs.html#links">Links →</a></p></div>
+        <div class="limit"><span class="lbl">Bulk triage — state-only</span><p>Checkbox per row 44px + <code>Shift+click</code> range + <code>Ctrl/Cmd+click</code> toggle, <code>lastClickedIndex</code>, bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via palette <code>pushOverlay</code> (no second keydown), loops <code>host.tracker.items.updateState</code> per <code>identifier</code> gated by <code>stateUpdate</code> (toast <code>Connect Jira / update extension</code> when missing), 429 3×10s per-item with coalesced toast <code>Moved 4/5 — 1 missing transition</code>; <code>Esc</code> clears via keyboard-router, filter change clears. Hide Assign/label. <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82</a> · <a href="docs.html#bulk">Bulk →</a></p></div>
+        <div class="limit"><span class="lbl">Updates — rate & quota</span><p>Reads honour <code>Retry-After</code> for up to 3 attempts and 10s total; bulk Move coalesces 429 3×10s per-item into one toast (no duplicate), <code>host.storage</code> missing/quota → in-memory fallback, <code>document.hidden</code> + 429 degrade without throw — <code>npm run verify</code> green.</p></div>
       </div>
     </div>
   </section>
