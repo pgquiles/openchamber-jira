@@ -186,6 +186,11 @@
           <h3>Attachments — thumb + lightbox</h3>
           <p>Attachments render as proxied thumbs + lightbox for images (non-image: mime/size + <strong>Open in Jira</strong>). Thumbs are fetched via the pinned outbound proxy (<code>service/main.ts:54</code>) and shown as blob URLs; 401/404 shows link + mime/size, not a broken image. Upload stays <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a>.</p>
         </article>
+        <article class="feature">
+          <span class="num">14</span>
+          <h3>Phone tab + one-handed triage</h3>
+          <p>Phone tab with stack, 44px, pull, bottom-sheet. The Jira tab appears on the phone when the host has the phone panel flag. Responsive stack + 44px thumb targets, pull-to-refresh, bottom-sheet peek. <a href="docs.html#on-the-phone">On the phone →</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a></p>
+        </article>
       </div>
     </div>
   </section>
@@ -378,6 +383,7 @@
         <div class="limit"><span class="lbl">Saved filters, curated filters</span><p>The account's Jira saved filters appear in the picker's filter menu as a scope; the fixed state, people and priority filters apply on top. No raw JQL — save it in Jira and pick it here.</p></div>
         <div class="limit"><span class="lbl">Session comments on desktop</span><p>Before OpenChamber 2.12.0 the desktop app could not post session comments (its session origin is local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>, fixed in 2.12.0). A hosted web app on a public origin is unaffected.</p></div>
         <div class="limit"><span class="lbl">Open issue from the rail panel</span><p>The rail panel shows the issue and links it into the chat; <strong>Open issue</strong> opens the host's detail tab beside the chat on desktop and web (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>). Mini Chat, VS Code and mobile fall back to the browser.</p></div>
+        <div class="limit"><span class="lbl">Mobile</span><p>Phone tab requires host ≥2.10.0 with phone panel flag, else browser fallback — see <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> and <a href="docs.html#on-the-phone">On the phone</a>.</p></div>
       </div>
     </div>
   </section>

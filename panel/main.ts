@@ -29,8 +29,10 @@ import {
   inboxSeenKey,
   INBOX_TABS,
   isImageMime,
+  isPhoneLayout,
   KEY_RE,
   nextFocusedIndex,
+  offlineQueueKey,
   paletteItems,
   PEOPLE_OPTIONS,
   detailRows,
@@ -99,7 +101,11 @@ const startWork = async (): Promise<void> => {
 
 const openIssue = (): void => {
   if (!connected) return;
-  if (selected?.url) void host.openUrl(selected.url);
+  if (selected?.url) {
+    void host.openUrl(selected.url);
+    // On phone the host detail tab may be unavailable — still open in browser with honest toast
+    try { if (isPhoneLayout()) void host.toast({ kind: 'info', message: 'Open in Jira (browser)' }).catch(() => {}); } catch {}
+  }
 };
 
 const el = (tag: string, className?: string): HTMLElement => {
@@ -155,8 +161,35 @@ style.textContent = `
   .oc-lightbox { background: var(--oc-surface, #fff); border-radius: 8px; max-width: 90vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
   .oc-lightbox-img { max-width: 90vw; max-height: 80vh; object-fit: contain; }
   .oc-lightbox-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 8px; border-top: 1px solid var(--oc-border, #ddd); font-size: 12px; }
+  /* Phone layout (#96): gated on .oc-phone — stack + 44px targets + bottom-sheet */
+  .oc-phone .oc-filters { gap: 10px; }
+  .oc-phone .oc-presets { flex-direction: column; }
+  .oc-phone .oc-recents { flex-direction: column; }
+  .oc-phone .oc-inbox { flex-direction: column; align-items: stretch; }
+  .oc-phone .oc-detail .oc-actions { flex-direction: column; }
+  .oc-phone .oc-detail .oc-actions button { min-height: 44px; min-width: 44px; }
+  .oc-phone .oc-presets button { min-height: 44px; min-width: 44px; }
+  .oc-phone .oc-recents button { min-height: 44px; min-width: 44px; }
+  .oc-phone .oc-inbox button { min-height: 44px; min-width: 44px; }
+  .oc-phone .oc-actions button { min-height: 44px; min-width: 44px; }
+  .oc-phone .oc-panel { padding: 12px 12px 16px; }
+  .oc-bottom-sheet { position: fixed; inset: auto 0 0 0; background: var(--oc-surface, #fff); border-top: 1px solid var(--oc-border, #ddd); border-radius: 12px 12px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,0.12); max-height: 72vh; overflow-y: auto; z-index: 92; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .oc-bottom-sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--oc-border, #ddd); align-self: center; }
+  .oc-pull-affordance { text-align: center; font-size: 11px; opacity: 0.5; padding: 4px 0 0; }
 `;
 document.head.append(style);
+// Phone layout flag (#96): apply .oc-phone to #root for responsive stack/44px.
+// Reads manifest flag via dataset.phoneLayout or matchMedia fallback (view.ts helper).
+try {
+  if (isPhoneLayout()) (root as HTMLElement).classList.add('oc-phone');
+  else if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(max-width: 720px)');
+    const sync = () => (root as HTMLElement).classList.toggle('oc-phone', mq.matches);
+    // Modern browsers support addEventListener on MediaQueryList; fallback to addListener
+    try { (mq as any).addEventListener?.('change', sync); } catch {}
+    try { (mq as any).addListener?.(sync); } catch {}
+  }
+} catch {}
 
 const shell = el('div', 'oc-panel');
 root.append(shell);
@@ -671,6 +704,43 @@ const popOverlay = (id: string): void => {
   } catch {}
 };
 
+// ---- Bottom-sheet peek (#96 gate for T2 swipe/bottom-sheet) ----
+// Reuses overlayStack + single keydown via keyboard-router (no second listener).
+// T2 will populate with detail content + swipe handlers; T1 provides container + stack plumbing.
+let bottomSheetEl: HTMLElement | null = null;
+const openBottomSheet = (content: HTMLElement): void => {
+  if (bottomSheetEl) closeBottomSheet(false);
+  const sheet = el('div', 'oc-bottom-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', 'Issue detail');
+  const handle = el('div', 'oc-bottom-sheet-handle');
+  handle.setAttribute('aria-hidden', 'true');
+  const closeBtnWrap = el('div');
+  closeBtnWrap.style.display = 'flex';
+  closeBtnWrap.style.justifyContent = 'flex-end';
+  // Close handled via overlayStack Esc; button is convenience
+  const closeBtn = document.createElement('button');
+  closeBtn.textContent = 'Close';
+  closeBtn.style.fontSize = '12px';
+  closeBtn.addEventListener('click', () => closeBottomSheet(true));
+  closeBtnWrap.append(closeBtn);
+  sheet.append(handle, content, closeBtnWrap);
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) closeBottomSheet(true);
+  });
+  bottomSheetEl = sheet;
+  pushOverlay({ id: 'bottom-sheet', element: sheet, close: () => closeBottomSheet(false) });
+};
+const closeBottomSheet = (_returnFocus: boolean): void => {
+  if (!bottomSheetEl) return;
+  popOverlay('bottom-sheet');
+  try { bottomSheetEl.remove(); } catch {}
+  bottomSheetEl = null;
+  if (_returnFocus) focusSearch();
+};
+// Export for T2 reuse (same overlayStack, no second keydown)
+export const bottomSheet = { open: openBottomSheet, close: closeBottomSheet };
+
 // Palette helpers
 const getPaletteFiltered = (): ReturnType<typeof filterPaletteItems> => {
   return filterPaletteItems(paletteFilter, paletteItems());
@@ -1000,6 +1070,7 @@ export const createPanelKeyboardRouter = () =>
     setFocusedIndex: (n) => { focusedIndex = n; },
     getPaletteOpen: () => paletteOpen,
     getLightboxOpen: () => !!lightboxOverlayEl,
+    getBottomSheetOpen: () => !!bottomSheetEl,
     getPaletteFilter: () => paletteFilter,
     getPaletteItems: () => paletteItems(),
     getPaletteSelectedIndex: () => paletteSelectedIndex,
@@ -1015,6 +1086,7 @@ export const createPanelKeyboardRouter = () =>
     openPalette,
     closePalette,
     closeLightbox,
+    closeBottomSheet,
     closeDetail,
     renderPalette,
     executePaletteAction: (id) => void executePaletteAction(id),
@@ -1052,9 +1124,10 @@ host.onConnection((connection) => {
     hasMore = false;
     selected = null;
     focusedIndex = -1;
-    // close palette/lightbox if open when disconnecting
+    // close palette/lightbox/bottom-sheet if open when disconnecting
     if (paletteOpen) closePalette(false);
     if (lightboxOverlayEl) closeLightbox(false);
+    if (bottomSheetEl) closeBottomSheet(false);
     stopInboxPolling();
     inboxCounts.clear();
     paintInbox();

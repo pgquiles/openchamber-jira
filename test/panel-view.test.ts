@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  isPhoneLayout,
+  offlineQueueKey,
   PEOPLE_OPTIONS,
   ageOf,
   detailRows,
@@ -113,5 +115,12 @@ describe('#16 rail panel view', () => {
       expect(item.action).toBeTruthy();
       expect(typeof item.action).toBe('string');
     }
+  });
+
+  test('offlineQueueKey mirrors recentKey shape + isPhoneLayout is boolean', () => {
+    expect(offlineQueueKey('alice')).toBe('jira:offline-queue:alice');
+    expect(offlineQueueKey(null)).toBe('jira:offline-queue:anon');
+    expect(offlineQueueKey('')).toBe('jira:offline-queue:anon');
+    expect(typeof isPhoneLayout()).toBe('boolean');
   });
 });

@@ -15,7 +15,8 @@
         "id": "jira-tracker",
         "name": "Jira",
         "icon": "icon.svg",
-        "entry": "panel/index.html"
+        "entry": "panel/index.html",
+        "mobile": true
       },
       "service": {
         "entry": "service/main.js",

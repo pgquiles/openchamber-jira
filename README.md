@@ -158,6 +158,8 @@ Watching filter would need the tracker contract to grow.
 `Start work`, `Summarize to chat` + presets), `Ctrl`/`Cmd`+`Shift`+`O`/`C`/`S`
 still open/copy/start — see [docs → Where Jira appears](https://pgquiles.github.io/openchamber-jira/docs.html#using).
 
+**Mobile.** Phone tab + one-handed triage — stack, 44px, pull, bottom-sheet. Requires host ≥2.10.0 with phone panel flag (`panel.mobile: true` + viewport), else browser fallback. See [docs → On the phone](https://pgquiles.github.io/openchamber-jira/docs.html#on-the-phone) and [#96](https://github.com/pgquiles/openchamber-jira/issues/96).
+
 ## Authentication and SSO
 
 This extension uses HTTP Basic auth: your Atlassian account email plus an API

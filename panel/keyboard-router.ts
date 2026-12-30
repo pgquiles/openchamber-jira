@@ -16,6 +16,7 @@ export type KeyboardRouterDeps = {
   setFocusedIndex: (n: number) => void;
   getPaletteOpen: () => boolean;
   getLightboxOpen: () => boolean;
+  getBottomSheetOpen?: () => boolean;
   getPaletteFilter: () => string;
   getPaletteItems: () => PaletteItem[];
   getPaletteSelectedIndex: () => number;
@@ -35,6 +36,7 @@ export type KeyboardRouterDeps = {
   openPalette: () => void;
   closePalette: (returnFocus: boolean) => void;
   closeLightbox: (returnFocus: boolean) => void;
+  closeBottomSheet?: (returnFocus: boolean) => void;
   closeDetail: () => void;
   renderPalette: () => void;
   executePaletteAction: (id: string) => void;
@@ -50,7 +52,17 @@ export type KeyboardRouterDeps = {
 export const createKeyboardRouter = (deps: KeyboardRouterDeps) => (event: KeyboardEvent): void => {
   if (event.altKey) return;
 
-  // 0) Lightbox overlay handling — must be first, no second listener.
+  // 0) Bottom-sheet overlay handling — top of overlayStack order sheet > lightbox > palette > detail
+  if (deps.getBottomSheetOpen?.()) {
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      event.preventDefault();
+      deps.closeBottomSheet?.(true);
+      return;
+    }
+    return;
+  }
+
+  // 0b) Lightbox overlay handling — must be before palette, no second listener.
   if (deps.getLightboxOpen()) {
     if (event.key === 'Escape' || event.key === 'Esc') {
       event.preventDefault();

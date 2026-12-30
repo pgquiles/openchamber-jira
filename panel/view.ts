@@ -443,3 +443,28 @@ export const createInboxCache = (ttlMs = 5 * 60 * 1000) => {
     },
   };
 };
+
+// ---- Phone layout gate (#96) ----
+
+/** True when the panel is on a phone-width viewport (≤720px) or when
+ *  document.documentElement.dataset.phoneLayout is truthy (set from manifest flag).
+ *  Pure: no host call. Default false on desktop. */
+export const isPhoneLayout = (): boolean => {
+  try {
+    if (typeof document !== 'undefined') {
+      const ds = (document.documentElement as HTMLElement | null)?.dataset as Record<string, string | undefined> | undefined;
+      if (ds && ds.phoneLayout === 'true') return true;
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        if (window.matchMedia('(max-width: 720px)').matches) return true;
+      }
+    }
+  } catch {}
+  return false;
+};
+
+/** Per-account offline queue key for T2. Mirrors recentKey/inboxBadgeKey shape.
+ *  50-cap, oldest evicted — storage layer in main.ts; this is just the key. */
+export const offlineQueueKey = (account: string | null): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return `jira:offline-queue:${name}`;
+};
