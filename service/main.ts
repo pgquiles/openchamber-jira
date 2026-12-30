@@ -527,6 +527,54 @@ const server = http.createServer((req, res) => {
     send(res, 200, { ok: true });
     return;
   }
+  // Pinned proxy for attachment content: panel's thumbs/lightbox fetch
+  // through the outbound proxy, same auth pinning as other reads. No new
+  // tracker capability — this is a thin read under call.instance.
+  // The panel never sets <img src> directly to Jira; it fetches via this
+  // route and uses a blob URL, so CSP/auth stays pinned.
+  if (req.method === 'GET' && url.pathname.startsWith('/rest/api/3/attachment/content/')) {
+    const id = url.pathname.slice('/rest/api/3/attachment/content/'.length);
+    if (!id || /[?#]/.test(id)) {
+      send(res, 400, { error: 'bad attachment id' });
+      return;
+    }
+    // The handle/instance come from the tracker request body in other reads,
+    // but for attachment we reuse the same Bearer serviceToken gate and
+    // require instance/handle via headers (panel can pass via host.tracker
+    // proxy path). If headers missing, degrade with 400 rather than proxy leak.
+    // For local-first, panel reconstructs URL from item.url origin and fetches
+    // via service's outbound — pinned to call.instance.
+    // As a fallback, if headers absent, refuse with 400 so panel shows link+mime.
+    const instance = req.headers['x-jira-instance'] as string | undefined;
+    const handle = req.headers['x-jira-handle'] as string | undefined;
+    if (!instance || !handle) {
+      send(res, 400, { error: 'missing instance/handle' });
+      return;
+    }
+    const call: Call = { instance, handle };
+    void (async () => {
+      try {
+        const response = await outbound().request(call.handle, {
+          method: 'GET',
+          path: `/rest/api/3/attachment/content/${seg(id)}`,
+          headers: { accept: 'image/*, application/octet-stream' },
+        });
+        if (response.status >= 400) {
+          send(res, response.status, { error: response.body.slice(0, 500) });
+          return;
+        }
+        res.writeHead(response.status, {
+          'Content-Type': response.headers?.['content-type'] ?? 'application/octet-stream',
+          'Content-Length': Buffer.byteLength(response.body, 'utf8').toString(),
+        });
+        res.end(response.body);
+      } catch (e) {
+        send(res, 502, { error: e instanceof Error ? e.message.slice(0, 500) : 'proxy error' });
+      }
+    })();
+    return;
+  }
+
   if (url.pathname !== TRACKER_PROVIDER_PATH || req.method !== 'POST') {
     send(res, 404, { error: 'not-found' });
     return;

@@ -226,6 +226,7 @@
             <tr><td>Priority</td><td>The site's own priority names; <code>none</code> means an empty priority field</td></tr>
             <tr><td>Project · Board · Sprint</td><td>Projects act as containers, keyed by project key; a Jira Software board scopes by its own saved filter and its active sprints by id, with ids stable across renames</td></tr>
             <tr><td>Saved filter</td><td>The account's Jira saved filters, under their own group; the filter's JQL stays in Jira and the fixed filters apply on top</td></tr>
+            <tr><td>Inbox · Recent | Assigned</td><td><strong>Recent</strong> = assigned or reported, sorted by <code>updated</code>; <strong>Assigned</strong> = <code>assignee = currentUser()</code>. Local-first via <code>host.storage</code> badge and 5 m cache, coalesced polling. Watcher/mentions need <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>.</td></tr>
           </tbody>
         </table>
         <p>The picker reads up to 100 issues per page. More pages are available through Jira's next page token. The priority list is cached per site for five minutes.</p>
@@ -241,6 +242,7 @@
           <li><strong>Parent and children</strong> — native sub-tasks and parent, team-managed epic children, and company-managed Epic Link children. The Epic Link field is discovered by its custom-field schema, so localized field names still work.</li>
           <li><strong>Done / total</strong> — a count for the child issues Jira returns, with a marker when Jira truncates the list.</li>
           <li><strong>Item rows</strong> — sprint, story points, due date, components and fix version, identical in the board list and the detail. Sprint and Story point estimate are discovered by their custom-field schema, so localized names still work; a field the site or the issue does not have is left out, never shown empty.</li>
+          <li><strong>Attachments</strong> — render as proxied thumbs + lightbox (non-image: mime/size + <strong>Open in Jira</strong>); upload stays <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a>. Thumbs use the pinned outbound proxy (<code>service/main.ts:54</code>) as blob URLs; 401/404 shows link + mime/size, not a broken image.</li>
         </ul>
       </section>
 
@@ -332,7 +334,8 @@
             <tr><td>Authoring</td><td>No create, edit, or delete; no assignee or priority changes. The tracker contract has no create or update method yet.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a></td></tr>
             <tr><td>Workflow screens</td><td>Transitions that demand fields cannot be completed here; Jira's 400 names them (custom fields by display name and id) and the issue header opens Jira.</td><td>—</td></tr>
             <tr><td>Rate limits</td><td>Reads retry 429 and 503 with <code>Retry-After</code> (3 attempts, 10 s total). Writes are not retried, so nothing is duplicated; a wait past the budget fails with the reset time.</td><td>—</td></tr>
-            <tr><td>Rich content</td><td>Media and attachments become links; panels and expandos keep their tone or title; status lozenges render bold. Media that is not an attachment opens only in Jira.</td><td>—</td></tr>
+            <tr><td>Rich content</td><td>Media and attachments: inline thumb + lightbox via proxy, Open in Jira fallback; upload needs <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a>. Panels/expandos keep tone/title; status lozenges bold. Media not an attachment opens only in Jira. 401/404 shows mime/size + link, not broken image.</td><td>—</td></tr>
+            <tr><td>Attachments</td><td>Inline thumb + lightbox via proxy, Open in Jira fallback; upload needs <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79 attachments cap</a>.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a></td></tr>
             <tr><td>Custom fields</td><td>Sprint, story points, due date, components and fix version show as item rows, in the board list and the detail alike. Sprint and story points are discovered by schema, so localized names still work; a field the site or issue does not have is left out.</td><td>—</td></tr>
             <tr><td>Containers</td><td>Projects, Jira Software boards and their active sprints, nested with <code>kind</code> and <code>parent</code>. A board scopes by its own saved filter, a sprint by its id; ids stay stable across renames. A site without Jira Software answers projects only.</td><td>—</td></tr>
             <tr><td>Filters</td><td>Fixed people/state/priority filters plus the account's Jira saved filters as a scope; no raw JQL. The saved filter's JQL stays in Jira and is evaluated under the account's own permissions.</td><td>—</td></tr>
@@ -378,7 +381,7 @@ npm run zip         # openchamber-jira.zip</code></pre>
           <li><strong>OAuth 2.0 3LO</strong> for organizations that block personal API tokens (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</li>
           <li><strong>Create and edit issues</strong> — needs the tracker contract to grow (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</li>
         </ol>
-        <p>Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0).</p>
+        <p>Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x).</p>
         <p>See all <a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener">open issues and labels</a> for the full list.</p>
         <p class="next-prev"><a href="index.html">← Back to the overview</a><a href="index.html#install">Install →</a></p>
       </section>

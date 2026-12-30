@@ -64,6 +64,41 @@ export const rowOf = (item: GuestTrackerItemSummary, now: number = Date.now()): 
   },
 });
 
+export const isImageMime = (mime: string): boolean => mime.toLowerCase().startsWith('image/');
+
+export type AttachmentSummary = {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  url: string;
+  thumbUrl: string | null;
+};
+
+export const attachmentSummaries = (item: GuestTrackerItem): AttachmentSummary[] => {
+  const fields = item.fields ?? [];
+  const out: AttachmentSummary[] = [];
+  // Derive instance base from item.url for proxy URL construction
+  let origin = '';
+  try {
+    if (item.url) origin = new URL(item.url).origin;
+  } catch {}
+  const base = origin ? origin.replace(/\/+$/, '') : '';
+  for (const field of fields) {
+    if (!field.id.startsWith('attachment:')) continue;
+    const id = field.id.slice('attachment:'.length);
+    if (!id) continue;
+    const filename = field.label || 'attachment';
+    // value is "mime size"
+    const parts = field.value.trim().split(/\s+/);
+    const mime = parts[0] ?? 'application/octet-stream';
+    const size = Number(parts[1]) || 0;
+    const url = base ? `${base}/rest/api/3/attachment/content/${encodeURIComponent(id)}` : `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+    out.push({ id, filename, mime, size, url, thumbUrl: isImageMime(mime) ? url : null });
+  }
+  return out;
+};
+
 /** The item detail as label/value pairs, for the panel's peek section. */
 export const detailRows = (item: GuestTrackerItem): Array<{ label: string; value: string }> => {
   const rows: Array<{ label: string; value: string }> = [];
@@ -72,7 +107,13 @@ export const detailRows = (item: GuestTrackerItem): Array<{ label: string; value
   rows.push({ label: 'Priority', value: item.priority && item.priority !== 'none' ? item.priority : 'none' });
   rows.push({ label: 'Project', value: item.container?.name ?? '—' });
   rows.push({ label: 'Comments', value: count === 0 ? 'none' : String(count) });
+  // Attachments count row (if any), filtered from raw fields
+  const attachments = attachmentSummaries(item);
+  if (attachments.length > 0) {
+    rows.push({ label: 'Attachments', value: String(attachments.length) });
+  }
   for (const field of item.fields ?? []) {
+    if (field.id.startsWith('attachment:')) continue;
     rows.push({ label: field.label, value: field.value });
   }
   return rows;
@@ -290,6 +331,62 @@ export const createPreviewCache = (
     },
     clear(): void {
       cache.clear();
+    },
+  };
+};
+
+// ---- Inbox local-first helpers (Task 2 #85) ----
+export const INBOX_TABS = ['recent', 'assigned'] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+export const inboxFilters = (tab: InboxTab): { state: string; people: 'me' | 'any' | 'created'; priority: 'all'; containerId: null; query?: string | null } => {
+  if (tab === 'recent') {
+    // Recent = assigned or reported, but local-first reuses existing buildJql
+    // people=me + state:any gives "all assigned to me, sorted updated" — closest
+    // without watcher/mentions JQL (needs #81). Spec: keep per-account host.storage.
+    return { state: 'any', people: 'me', priority: 'all', containerId: null };
+  }
+  // assigned = currentUser() open
+  return { state: 'open', people: 'me', priority: 'all', containerId: null };
+};
+
+export const inboxBadgeKey = (account: string | null): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return `jira:inbox:read:${name}`;
+};
+
+export const inboxSeenKey = (account: string | null): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return `jira:inbox:seen:${name}`;
+};
+
+export const getUnreadCount = (allIds: string[], readIds: string[]): number => {
+  if (allIds.length === 0) return 0;
+  const read = new Set(readIds);
+  let unread = 0;
+  for (const id of allIds) if (!read.has(id)) unread += 1;
+  return unread;
+};
+
+export type InboxCacheEntry = { items: GuestTrackerItemSummary[]; at: number };
+
+export const createInboxCache = (ttlMs = 5 * 60 * 1000) => {
+  const store = new Map<string, InboxCacheEntry>();
+  return {
+    get(key: string): InboxCacheEntry | null {
+      const entry = store.get(key);
+      if (!entry) return null;
+      if (Date.now() - entry.at > ttlMs) {
+        store.delete(key);
+        return null;
+      }
+      return entry;
+    },
+    set(key: string, value: InboxCacheEntry): void {
+      store.set(key, value);
+    },
+    clear(): void {
+      store.clear();
     },
   };
 };

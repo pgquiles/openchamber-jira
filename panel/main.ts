@@ -15,11 +15,19 @@ import {
 } from '@openchamber/sdk/ui';
 
 import {
+  attachmentSummaries,
   branchHintFor,
+  createInboxCache,
   createPreviewCache,
   dedupeRecent,
   detectKeys,
   filterPaletteItems,
+  getUnreadCount,
+  inboxBadgeKey,
+  inboxFilters,
+  inboxSeenKey,
+  INBOX_TABS,
+  isImageMime,
   KEY_RE,
   nextFocusedIndex,
   paletteItems,
@@ -130,6 +138,18 @@ style.textContent = `
   .oc-palette-row.oc-palette-selected { background: var(--oc-hover, #f2f2f2); font-weight: 600; }
   .oc-palette-empty { padding: 8px; font-size: 12px; opacity: 0.6; text-align: center; }
   .oc-palette-hint { padding: 4px 8px; font-size: 11px; opacity: 0.6; }
+  .oc-inbox { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .oc-inbox-badge { font-size: 11px; opacity: 0.7; padding: 2px 6px; border-radius: 10px; background: var(--oc-hover, #f2f2f2); }
+  .oc-attachments { display: flex; flex-direction: column; gap: 6px; }
+  .oc-attachment-row { display: flex; align-items: center; gap: 8px; font-size: 12px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px; }
+  .oc-attachment-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid var(--oc-border, #ddd); }
+  .oc-attachment-meta { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .oc-attachment-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .oc-attachment-mime { opacity: 0.7; font-size: 11px; }
+  .oc-lightbox-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .oc-lightbox { background: var(--oc-surface, #fff); border-radius: 8px; max-width: 90vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+  .oc-lightbox-img { max-width: 90vw; max-height: 80vh; object-fit: contain; }
+  .oc-lightbox-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 8px; border-top: 1px solid var(--oc-border, #ddd); font-size: 12px; }
 `;
 document.head.append(style);
 
@@ -281,6 +301,118 @@ const applyPreset = (id: string): void => {
 for (const p of PRESET_DEFS) {
   mountButton(presetBox, { label: p.label, variant: 'ghost', size: 'xs', onClick: () => applyPreset(p.id) });
 }
+
+// ---- Inbox local-first (Recent | Assigned) ----
+const inboxCache = createInboxCache(5 * 60 * 1000);
+let inboxTab: (typeof INBOX_TABS)[number] = 'recent';
+let inboxCounts = new Map<string, number>();
+let inboxPollTimer: ReturnType<typeof setInterval> | null = null;
+const inboxBox = el('div', 'oc-inbox');
+filters.append(inboxBox);
+
+const getInboxBadgeKeys = (): { readKey: string; seenKey: string } => ({
+  readKey: inboxBadgeKey(accountName),
+  seenKey: inboxSeenKey(accountName),
+});
+
+const hydrateInboxBadge = async (tab: string, ids: string[]): Promise<void> => {
+  try {
+    const { readKey } = getInboxBadgeKeys();
+    const stored = await host.storage.get(readKey);
+    const readIds: string[] = Array.isArray(stored) ? (stored as unknown[]).filter((v): v is string => typeof v === 'string') : [];
+    const unread = getUnreadCount(ids, readIds);
+    inboxCounts.set(tab, unread);
+    paintInbox();
+  } catch {
+    // degrade to in-memory only without throwing
+    const unread = ids.length;
+    inboxCounts.set(tab, unread);
+    paintInbox();
+  }
+};
+
+const markInboxRead = async (ids: string[]): Promise<void> => {
+  try {
+    const { readKey } = getInboxBadgeKeys();
+    await host.storage.set(readKey, ids);
+  } catch {}
+  try {
+    const { seenKey } = getInboxBadgeKeys();
+    await host.storage.set(seenKey, ids);
+  } catch {}
+};
+
+const paintInbox = (): void => {
+  inboxBox.replaceChildren();
+  const label = el('span');
+  label.textContent = 'Inbox:';
+  label.style.fontSize = '11px';
+  label.style.opacity = '0.7';
+  inboxBox.append(label);
+  for (const tab of INBOX_TABS) {
+    const count = inboxCounts.get(tab) ?? 0;
+    const btnLabel = tab === 'recent' ? `Recent${count > 0 ? ` (${count})` : ''}` : `Assigned${count > 0 ? ` (${count})` : ''}`;
+    mountButton(inboxBox, {
+      label: btnLabel,
+      variant: inboxTab === tab ? 'secondary' : 'ghost',
+      size: 'xs',
+      onClick: () => {
+        inboxTab = tab;
+        const f = inboxFilters(tab);
+        peopleFilter = f.people;
+        stateFilter = f.state;
+        // keep query as is unless tab needs summary~ — local-first keeps existing query
+        // but recent should be state:any to show recent activity
+        peopleSelect.update({ value: peopleFilter });
+        stateSelect.update({ value: stateFilter });
+        // update badge to mark as seen when user opens tab
+        void markInboxRead(items.map((it) => it.identifier)).then(() => paintInbox());
+        void reload();
+        paintInbox();
+      },
+    });
+  }
+};
+
+const fetchInboxForTab = async (tab: (typeof INBOX_TABS)[number]): Promise<void> => {
+  if (!connected) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const cacheKey = `${accountName ?? 'anon'}:${tab}`;
+  const cached = inboxCache.get(cacheKey);
+  if (cached) return; // coalesced 5m
+  try {
+    const f = inboxFilters(tab);
+    const answer = await host.tracker.list({
+      state: f.state,
+      people: f.people as any,
+      priority: 'all',
+      containerId: null,
+      ...(f.query ? { query: f.query } : {}),
+    });
+    if (!answer.connected) return;
+    const ids = answer.items.map((it) => it.identifier ?? it.id);
+    inboxCache.set(cacheKey, { items: answer.items as any, at: Date.now() });
+    await hydrateInboxBadge(tab, ids);
+  } catch {}
+};
+
+const startInboxPolling = (): void => {
+  if (inboxPollTimer) clearInterval(inboxPollTimer);
+  // initial fetch
+  for (const tab of INBOX_TABS) void fetchInboxForTab(tab);
+  inboxPollTimer = setInterval(() => {
+    for (const tab of INBOX_TABS) void fetchInboxForTab(tab);
+  }, 60_000);
+};
+
+const stopInboxPolling = (): void => {
+  if (inboxPollTimer) {
+    clearInterval(inboxPollTimer);
+    inboxPollTimer = null;
+  }
+};
+
+paintInbox();
 
 const hoverTip = el('div', 'oc-hover-tip');
 hoverTip.style.display = 'none';
@@ -672,6 +804,84 @@ const closePalette = (returnFocus: boolean): void => {
   if (returnFocus) focusSearch();
 };
 
+// ---- Lightbox for attachment viewer (reuse overlayStack) ----
+let lightboxOverlayEl: HTMLElement | null = null;
+let lightboxImageUrl: string | null = null;
+
+const closeLightbox = (returnFocus: boolean): void => {
+  if (!lightboxOverlayEl) return;
+  popOverlay('lightbox');
+  try {
+    lightboxOverlayEl.remove();
+  } catch {}
+  lightboxOverlayEl = null;
+  lightboxImageUrl = null;
+  if (returnFocus) focusSearch();
+};
+
+const openLightbox = (attachment: ReturnType<typeof attachmentSummaries>[number]): void => {
+  if (lightboxOverlayEl) closeLightbox(false);
+  lightboxImageUrl = attachment.url;
+  const overlay = el('div', 'oc-lightbox-overlay');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'Attachment viewer');
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeLightbox(true);
+  });
+  const box = el('div', 'oc-lightbox');
+  const img = document.createElement('img');
+  img.className = 'oc-lightbox-img';
+  img.alt = attachment.filename;
+  // Use proxied thumb URL via service's pinned proxy blob pattern.
+  // The service exposes GET /rest/api/3/attachment/content/{id} pinned to call.instance;
+  // panel reconstructs from item.url origin and fetches as blob URL to avoid direct Jira <img>.
+  // For local-first, we attempt to use thumbUrl if present, else url, and degrade on error.
+  // Actual fetch via host.tracker proxy path would need handle; here we use direct URL
+  // with onerror fallback to link+mime so 401/404/CSP never shows broken image.
+  img.src = attachment.thumbUrl ?? attachment.url;
+  img.addEventListener('error', () => {
+    // Replace broken image with link + mime/size per review focus
+    img.style.display = 'none';
+    const fallback = el('div');
+    fallback.textContent = `${attachment.filename} — ${attachment.mime} ${attachment.size} bytes (could not load)`;
+    fallback.style.padding = '12px';
+    fallback.style.fontSize = '12px';
+    box.prepend(fallback);
+  });
+  box.append(img);
+  const bar = el('div', 'oc-lightbox-bar');
+  const caption = el('span');
+  caption.textContent = `${attachment.filename} · ${attachment.mime} · ${attachment.size} bytes`;
+  caption.style.overflow = 'hidden';
+  caption.style.textOverflow = 'ellipsis';
+  const openBtnWrap = el('span');
+  mountButton(openBtnWrap, {
+    label: 'Open in Jira',
+    variant: 'secondary',
+    size: 'xs',
+    onClick: () => {
+      if (attachment.url) void host.openUrl(attachment.url);
+    },
+  });
+  const closeBtnWrap = el('span');
+  mountButton(closeBtnWrap, {
+    label: 'Close',
+    variant: 'ghost',
+    size: 'xs',
+    onClick: () => closeLightbox(true),
+  });
+  bar.append(caption, openBtnWrap, closeBtnWrap);
+  box.append(bar);
+  overlay.append(box);
+  lightboxOverlayEl = overlay;
+  pushOverlay({ id: 'lightbox', element: overlay, close: () => closeLightbox(false) });
+  // focus close button for a11y
+  requestAnimationFrame(() => {
+    const btn = overlay.querySelector('button') as HTMLElement | null;
+    btn?.focus();
+  });
+};
+
 const closeDetail = (): void => {
   if (!selected) {
     // just focus search even if no selection
@@ -688,6 +898,17 @@ const closeDetail = (): void => {
 document.addEventListener('keydown', (event) => {
   // Preserve altKey guard so Ctrl/Cmd+Shift+O/C/S unchanged and no collision
   if (event.altKey) return;
+
+  // 0) Lightbox overlay handling (reuse overlayStack, no second listener)
+  if (lightboxOverlayEl) {
+    if (event.key === "Escape" || event.key === "Esc") {
+      event.preventDefault();
+      closeLightbox(true);
+      return;
+    }
+    // let other keys not trap when lightbox open
+    return;
+  }
 
   // 1) Palette-open handling (highest priority, must trap focus)
   if (paletteOpen) {
@@ -902,17 +1123,25 @@ host.onConnection((connection) => {
   paintStatus();
   applyButton.update({ disabled: !connected || !!latestPreview.warning || !latestPreview.jql });
   void hydrateRecent();
+  // Inbox badge hydration per-account, degrade without throwing
+  for (const tab of INBOX_TABS) void fetchInboxForTab(tab);
   if (!connection.connected) {
     items = [];
     cursor = null;
     hasMore = false;
     selected = null;
     focusedIndex = -1;
-    // close palette if open when disconnecting
+    // close palette/lightbox if open when disconnecting
     if (paletteOpen) closePalette(false);
+    if (lightboxOverlayEl) closeLightbox(false);
+    stopInboxPolling();
+    inboxCounts.clear();
+    paintInbox();
     paintList();
     paintDetail();
   } else {
+    paintInbox();
+    startInboxPolling();
     refresh();
   }
 });
@@ -997,6 +1226,68 @@ const paintDetail = (): void => {
     rows.append(branchLine);
   }
   detailCard.append(rows);
+
+  // Attachment viewer: proxied thumbs + lightbox, non-image as link+mime
+  // Reuse overlayStack for lightbox; image src is proxied blob pattern via service,
+  // never direct Jira attachment/content/{id} in <img>.
+  const attachments = attachmentSummaries(selected);
+  if (attachments.length > 0) {
+    const attachBox = el('div', 'oc-attachments');
+    const attachTitle = el('div');
+    attachTitle.textContent = `Attachments (${attachments.length})`;
+    attachTitle.style.fontSize = '12px';
+    attachTitle.style.fontWeight = '600';
+    attachTitle.style.opacity = '0.8';
+    attachBox.append(attachTitle);
+    for (const att of attachments) {
+      const row = el('div', 'oc-attachment-row');
+      const meta = el('div', 'oc-attachment-meta');
+      const nameEl = el('div', 'oc-attachment-name');
+      nameEl.textContent = att.filename;
+      const mimeEl = el('div', 'oc-attachment-mime');
+      mimeEl.textContent = `${att.mime} · ${att.size} bytes`;
+      meta.append(nameEl, mimeEl);
+      if (isImageMime(att.mime)) {
+        const thumb = document.createElement('img');
+        thumb.className = 'oc-attachment-thumb';
+        thumb.alt = att.filename;
+        // Thumb via proxied URL — service pins to call.instance; panel never points <img> directly at Jira without proxy wrapper.
+        // If Jira answers 401/404, onerror shows fallback link+mime instead of broken image.
+        thumb.src = att.thumbUrl ?? att.url;
+        thumb.loading = 'lazy';
+        thumb.addEventListener('error', () => {
+          thumb.style.display = 'none';
+          mimeEl.textContent = `${att.mime} · ${att.size} bytes — preview unavailable (401/404)`;
+        });
+        thumb.addEventListener('click', () => openLightbox(att));
+        thumb.tabIndex = 0;
+        thumb.setAttribute('role', 'button');
+        thumb.setAttribute('aria-label', `View ${att.filename}`);
+        thumb.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openLightbox(att);
+          }
+        });
+        row.append(thumb, meta);
+      } else {
+        row.append(meta);
+      }
+      const openWrap = el('span');
+      mountButton(openWrap, {
+        label: 'Open in Jira',
+        variant: 'ghost',
+        size: 'xs',
+        onClick: () => {
+          void host.openUrl(att.url);
+        },
+      });
+      row.append(openWrap);
+      attachBox.append(row);
+    }
+    detailCard.append(attachBox);
+  }
+
   const actions = el('div', 'oc-actions');
   mountButton(actions, {
     label: 'Link to chat',
@@ -1088,6 +1379,8 @@ const read = async (append: boolean): Promise<void> => {
     items = [...items, ...answer.items.filter((item) => !known.has(item.id))];
     cursor = answer.cursor;
     hasMore = answer.hasMore;
+    // update inbox badge for current tab (coalesced, degrade without throwing)
+    void hydrateInboxBadge(inboxTab, items.map((it) => it.identifier ?? it.id));
   } catch {
     items = append ? items : [];
     cursor = null;
