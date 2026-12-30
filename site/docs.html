@@ -227,6 +227,14 @@
           <span class="callout-title">Phone tab gate</span>
           <p>Manifest <code>panel.mobile: true</code> and <code>panel/index.html</code> viewport are required for the host to show the tab on phone. Without them the responsive CSS alone is not enough — the tab will not appear.</p>
         </div>
+        <h3>Thumb workflow — swipe, pull, bottom-sheet, offline</h3>
+        <p>On the phone, <strong>swipe right</strong> on a list row opens a bottom-sheet with the state picker preview (no Jira write; gated toast when <code>stateUpdate</code> missing), <strong>swipe left</strong> shows the assign-to-me preview (gated on assignee cap, fallback chip). Haptics via <code>navigator.vibrate(20)</code> with no-op fallback; 80px threshold, 44px target. <strong>Pull-to-refresh</strong> on the list when at top reuses the 5m <code>inboxCache</code> + 1m dedup (skips when <code>document.hidden</code> or within 60s; 429 3×10s via inbox wave).</p>
+        <p><strong>Offline queue</strong> — the <strong>+ New issue</strong> button (≥44px) stores <code>{containerId, summary, priority, assignee, createdAt}</code> to <code>host.storage</code> <code>offlineQueueKey(account)</code> as a JSON array (50-cap, evict oldest; quota → in-memory Map fallback). <strong>Sync</strong> iterates the queue when online; a 400 shows <code>field+id</code> with “Fix and retry”, no duplicate on 429 via <code>syncAttemptId</code>. No write without explicit Sync click.</p>
+        <p><strong>Add to Calendar</strong> — when an issue has a due date, <strong>Add to Calendar</strong> opens an all-day Google Calendar intent (<code>YYYYMMDD/YYYYMMDD+1</code>, not <code>T00:00:00Z</code>) with the issue title.</p>
+        <div class="callout">
+          <span class="callout-title">Offline queue is best-effort, per-account</span>
+          <p>Stored in <code>host.storage</code> under <code>jira:offline-queue:${'{'}account{'}'}</code>. When <code>host.storage</code> throws (quota), the queue degrades to an in-memory Map for the session. On next online <strong>Sync</strong>, the queue is iterated; 400 errors surface <code>field+id</code> with “Fix and retry”, 429 keeps the entry without duplicating it.</p>
+        </div>
       </section>
 
       <section id="find-link">

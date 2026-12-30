@@ -468,3 +468,64 @@ export const offlineQueueKey = (account: string | null): string => {
   const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
   return `jira:offline-queue:${name}`;
 };
+
+export const offlineQueueLimit = 50;
+
+// ---- Calendar intent (#103) ----
+
+/** All-day Google Calendar URL for a due-date string (YYYY-MM-DD).
+ *  Uses YYYYMMDD/YYYYMMDD+1 (no time) to avoid off-by-one UTC midnight.
+ *  Title is encoded; details link back to Jira. */
+export const calendarIntentFor = (dueDate: string, title: string): string => {
+  // Parse as local date: YYYY-MM-DD → Date(year, month-1, day) so no UTC shift.
+  const parts = dueDate.trim().split('-');
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    // Degrade: no valid date → empty intent is never used as href
+    return '';
+  }
+  const start = new Date(y, m - 1, d);
+  if (Number.isNaN(start.getTime())) return '';
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const fmt = (date: Date): string => {
+    const yy = String(date.getFullYear()).padStart(4, '0');
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    return `${yy}${mm}${dd}`;
+  };
+  const startStr = fmt(start);
+  const endStr = fmt(end);
+  const encodedTitle = encodeURIComponent(title);
+  const encodedDetails = encodeURIComponent(`From Jira ${title}`);
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&dates=${startStr}/${endStr}&text=${encodedTitle}&details=${encodedDetails}`;
+};
+
+// ---- Offline queue helpers (pure, 50-cap evict oldest) ----
+
+export type OfflineQueueEntry = {
+  containerId: string | null;
+  summary: string;
+  priority: string | null;
+  assignee: string | null;
+  createdAt: number;
+  // For 429 dedup + error display — set on enqueue, used on sync
+  syncAttemptId?: string;
+  lastError?: { field: string; id: string; message: string } | null;
+};
+
+export const appendOfflineQueue = (queue: OfflineQueueEntry[], entry: OfflineQueueEntry): OfflineQueueEntry[] => {
+  // Assign syncAttemptId if missing (dedup on 429 retry)
+  const withId: OfflineQueueEntry = entry.syncAttemptId ? entry : { ...entry, syncAttemptId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+  const next = [...queue, withId];
+  if (next.length > offlineQueueLimit) {
+    // Evict oldest (front) to keep 50-cap
+    return next.slice(next.length - offlineQueueLimit);
+  }
+  return next;
+};
+
+export const removeOfflineQueueEntry = (queue: OfflineQueueEntry[], syncAttemptId: string): OfflineQueueEntry[] =>
+  queue.filter((e) => e.syncAttemptId !== syncAttemptId);
