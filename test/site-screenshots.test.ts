@@ -22,3 +22,9 @@ test('roadmapMentions071', () => {
   expect(index).toContain('quick filters');
   expect(index).toContain('Start work');
 });
+test('liveVerificationRecordsDeferral', () => {
+  const md = readFileSync('docs/live-verification.md','utf8');
+  expect(md).toContain('0.7.1');
+  expect(md).toContain('caption refresh');
+  expect(md).toContain('live 2880×1800 recapture deferred');
+});

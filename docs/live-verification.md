@@ -294,6 +294,10 @@ can require. It covers an id the *cached* catalog lacks: `/field` is cached for
 five minutes, and Jira needs a short time to list a newly associated field.
 The 0.3.1 release note and the first version of #33 overstated the case.
 
+## 2026-12-30: 0.7.1 caption refresh (#69)
+
+Environment: OpenChamber 2.10.2, extension 0.7.1 (b959e1b + #70 #71). Site captions refreshed to reference autocomplete/hover, branch hint + Copy, NL→JQL preview, Summarize, quick filters + Start work. No new PNGs — existing 7× 2880×1800 captures retained (light theme, 1440×900@2×); live 2880×1800 recapture deferred to next disposable-site run per Screenshots checklist (fixtures in test/panel-autocomplete.test.ts, test/panel-summarize.test.ts, test/panel-quick-filters.test.ts, test/panel-start-work.test.ts).
+
 ## Cleanup
 
 - [ ] Disconnect the test account and remove the extension from the test
