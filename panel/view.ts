@@ -529,3 +529,183 @@ export const appendOfflineQueue = (queue: OfflineQueueEntry[], entry: OfflineQue
 
 export const removeOfflineQueueEntry = (queue: OfflineQueueEntry[], syncAttemptId: string): OfflineQueueEntry[] =>
   queue.filter((e) => e.syncAttemptId !== syncAttemptId);
+
+// ---- Dashboard My Work (#92) — pure helpers for T1/T2 reuse ----
+
+export const dashboardStorageKey = (account: string | null): string => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return `jira:dashboard:collapsed:${name}`;
+};
+
+export type DashboardGroup = {
+  id: 'assigned' | 'watching' | 'reported' | 'recent';
+  label: string;
+  jql: string;
+  cacheKey: string;
+  badge?: number;
+};
+
+export const dashboardGroups = (account: string | null): DashboardGroup[] => {
+  const name = typeof account === 'string' && account.trim() !== '' ? account.trim() : 'anon';
+  return [
+    {
+      id: 'assigned',
+      label: 'Assigned to me',
+      jql: 'assignee = currentUser()',
+      cacheKey: `${name}:dashboard:assigned`,
+    },
+    {
+      id: 'watching',
+      label: 'Watching',
+      jql: 'watcher = currentUser()',
+      cacheKey: `${name}:dashboard:watching`,
+    },
+    {
+      id: 'reported',
+      label: 'Reported by me',
+      jql: 'reporter = currentUser()',
+      cacheKey: `${name}:dashboard:reported`,
+    },
+    {
+      id: 'recent',
+      label: 'Recent',
+      jql: '(assignee = currentUser() OR reporter = currentUser()) AND updated > -7d ORDER BY updated DESC',
+      cacheKey: `${name}:dashboard:recent`,
+    },
+  ];
+};
+
+// ---- Deep links (#91) — pure helpers for paste/unfurl + bulk selection ----
+
+/** Alias for KEY_RE validator, case-insensitive. Shared with parseJiraUrl. */
+export const isJiraKey = (value: string): boolean => {
+  if (typeof value !== 'string') return false;
+  const t = value.trim().toUpperCase();
+  if (t === '') return false;
+  return KEY_RE.test(t);
+};
+
+/** Extract key-number from a Jira URL, validating pinned host origin.
+ *  - Valid hosts: exact `hostOrigin` when provided, else any `*.atlassian.net`.
+ *  - Key extraction via /([A-Z][A-Z0-9]+-\d+)/ case-insensitive + isJiraKey guard.
+ *  - Handles /browse/KEY, ?selectedIssue=KEY, ?focusedCommentId etc. by scanning full URL.
+ *  - Strips extra query: returns clean `${origin}/browse/${KEY}`.
+ *  - Returns null on unknown host or no key. Never throws. */
+export const parseJiraUrl = (raw: string, hostOrigin?: string): { key: string; url: string } | null => {
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  const trimmed = raw.trim();
+  let urlObj: URL;
+  try {
+    urlObj = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const origin = urlObj.origin;
+  // Host validation: pinned origin when provided, else *.atlassian.net
+  if (typeof hostOrigin === 'string' && hostOrigin.trim() !== '') {
+    let pinnedOrigin: string;
+    try {
+      pinnedOrigin = new URL(hostOrigin.trim()).origin;
+    } catch {
+      pinnedOrigin = hostOrigin.trim().replace(/\/+$/, '');
+    }
+    if (origin !== pinnedOrigin) return null;
+  } else {
+    const host = urlObj.hostname.toLowerCase();
+    if (!host.endsWith('.atlassian.net')) return null;
+  }
+  // Extract key-number via regex + isJiraKey guard (handles lower-case paste)
+  const candidates = trimmed.match(/\b[A-Z][A-Z0-9]+-\d+\b/gi) ?? [];
+  let found: string | null = null;
+  for (const rawKey of candidates) {
+    const up = rawKey.toUpperCase();
+    if (!isJiraKey(up)) continue;
+    found = up;
+    break;
+  }
+  if (!found) return null;
+  const cleanUrl = `${origin}/browse/${found}`;
+  return { key: found, url: cleanUrl };
+};
+
+/** Build `[[KEY](url) Title]` Markdown with encoded URL, title from get cache. Pure.
+ *  Empty title falls back to key (so [[KEY](url) KEY] not empty). */
+export const deepLinkMarkdown = (key: string, title: string, url: string): string => {
+  const safeKey = typeof key === 'string' ? key.trim().toUpperCase() : '';
+  const rawTitle = typeof title === 'string' ? title.trim() : '';
+  const safeTitle = rawTitle === '' ? safeKey : rawTitle;
+  const safeUrl = typeof url === 'string' ? url.trim() : '';
+  const encodedUrl = encodeURI(safeUrl);
+  return `[[${safeKey}](${encodedUrl}) ${safeTitle}]`;
+};
+
+/** 5m link cache for deep-link paste unfurl (title via host.tracker.get). Reuses inboxCache shape. */
+export type LinkCacheEntry = { title: string; url: string; item: GuestTrackerItem | null; at: number };
+export const createLinkCache = (ttlMs = 5 * 60 * 1000) => {
+  const store = new Map<string, LinkCacheEntry>();
+  return {
+    get(key: string): LinkCacheEntry | null {
+      const entry = store.get(key);
+      if (!entry) return null;
+      if (Date.now() - entry.at > ttlMs) {
+        store.delete(key);
+        return null;
+      }
+      return entry;
+    },
+    set(key: string, value: LinkCacheEntry): void {
+      store.set(key, value);
+    },
+    clear(): void {
+      store.clear();
+    },
+  };
+};
+
+// ---- Bulk selection (#82) — pure Set helpers for checkbox triage ----
+
+export type BulkSelection = Set<string>;
+export const createBulkSelection = (): BulkSelection => new Set<string>();
+export const bulkIsSelected = (sel: Set<string>, id: string): boolean => sel.has(id);
+export const bulkToggle = (sel: Set<string>, id: string): Set<string> => {
+  const next = new Set(sel);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+};
+export const bulkAddRange = (sel: Set<string>, items: Array<{ identifier: string }>, a: number, b: number): Set<string> => {
+  const next = new Set(sel);
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  for (let i = lo; i <= hi; i++) {
+    const it = items[i];
+    if (!it) continue;
+    const id = (it as { identifier: string }).identifier;
+    if (typeof id === 'string' && id !== '') next.add(id);
+  }
+  return next;
+};
+export const bulkClear = (_sel: Set<string>): Set<string> => new Set<string>();
+
+/** Pure error classifier for dashboard fetches — reusable by T2.
+ *  Watching 400 or HOST_REJECTED with watcher → chip “watching unavailable → #81” (parked #81 JQL passthrough).
+ *  Other errors → generic message. Never throws. */
+export const parseDashboardError = (e: unknown): string => {
+  const err = e as Record<string, unknown> | null | undefined;
+  const statusRaw = (err as { status?: unknown; statusCode?: unknown })?.status ?? (err as { statusCode?: unknown })?.statusCode;
+  const status = typeof statusRaw === 'number' ? statusRaw : Number(statusRaw);
+  const codeRaw = (err as { code?: unknown })?.code;
+  const code = typeof codeRaw === 'string' ? codeRaw : '';
+  const bodyRaw = (err as { body?: unknown; message?: unknown })?.body ?? (err as { message?: unknown })?.message ?? '';
+  const body = typeof bodyRaw === 'string' ? bodyRaw : String(bodyRaw ?? '');
+  const lowerBody = body.toLowerCase();
+  const hasWatcher = lowerBody.includes('watcher') || String((err as { jql?: unknown })?.jql ?? '').toLowerCase().includes('watcher');
+  if (hasWatcher && (status === 400 || code === 'HOST_REJECTED')) {
+    return 'watching unavailable → #81';
+  }
+  if (Number.isFinite(status) && status !== 0) {
+    const detail = body.trim();
+    return detail ? `Jira error ${status}: ${detail}` : `Jira error ${status}`;
+  }
+  return body.trim() || 'Unknown error';
+};

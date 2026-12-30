@@ -31,11 +31,10 @@ describe('the tracker manifest', () => {
     });
   });
 
-  // 2.10.0 is the first release that keys an extension account by site. Below
-  // it the host verifies a second site's credential against the connected site,
-  // which can connect an account to the wrong site instead of refusing it.
+  // 2.12.0 is the first release with dashboard + session-comments fix.
+  // 2.10.0 kept a site per account; 2.12.0 is now the minimum.
   test('requires the first OpenChamber release that keeps a site per account', () => {
-    expect(manifest.openchamber.engines.openchamber).toBe('>=2.10.0');
+    expect(manifest.openchamber.engines.openchamber).toBe('>=2.12.0');
   });
 
   test('keeps the package and lock versions together', () => {

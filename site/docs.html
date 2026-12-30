@@ -41,7 +41,7 @@
 <main id="main">
   <div class="docs-hero">
     <div class="shell">
-      <span class="eyebrow">Documentation · v0.9.0</span>
+      <span class="eyebrow">Documentation · v0.10.0</span>
       <h1>Everything it does, and<br>everything it <em style="font-style:italic;color:var(--olive)">doesn't.</em></h1>
       <p>The Jira Cloud tracker extension for OpenChamber: install, connect, permissions, SSO policy, daily use, troubleshooting, and the limits that are deliberately left open.</p>
     </div>
@@ -73,7 +73,7 @@
       <section id="requirements">
         <h2><span class="h-num">01</span>Requirements</h2>
         <ul>
-          <li><strong>OpenChamber 2.10.0 or newer</strong> (desktop session comments need 2.12.0+). The manifest declares <code>engines.openchamber: "&gt;=2.10.0"</code>. 2.10.0 is the first release that keeps the Jira site with each account, so a second site can stay connected instead of being checked against the first. Before 2.12.0 the desktop app could not post session comments — fixed in 2.12.0 (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</li>
+          <li><strong>OpenChamber 2.12.0 or newer</strong> (dashboard + desktop session comments). The manifest declares <code>engines.openchamber: "&gt;=2.12.0"</code>. 2.10.0 was the first release that keeps the Jira site with each account; 2.12.0 adds dashboard and fixes desktop session comments (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</li>
           <li><strong>A Jira Cloud site.</strong> A <code>*.atlassian.net</code> site or a custom domain that reports <code>deploymentType: "Cloud"</code> from <code>/rest/api/3/serverInfo</code>. Jira Server and Data Center are refused.</li>
           <li><strong>A licensed Jira user</strong> who can browse the projects you want to see. The token acts as that user.</li>
           <li><strong>Permission to install a local extension</strong> in OpenChamber (a folder or a ZIP).</li>
@@ -212,6 +212,49 @@
         <h3>Status and comments</h3>
         <p>Open the issue from the issues board. The composer picker's preview is for choosing an issue and stays read-only; the board's detail (side preview or issue tab) has the state menu. Click the state pill in the header to move the issue. The extension reads the issue first and then resolves its available transition, sending only the destination: a move to the status the issue already has answers the issue without a transition, and an issue that is gone or not visible refuses the move with Jira's 404 instead of an empty answer. A transition screen that needs fields fails with Jira's own 400 error, which names the missing fields (a custom field by display name and id; see <a href="#states">States and transitions</a>).</p>
         <p>Comments can be written from the detail view: the reply box converts the Markdown to ADF and posts it to Jira, and needs the <strong>Add comments</strong> permission on the issue's project. The same write also serves the optional session comments, which post a summary when a session starts, finishes, or fails.</p>
+        <h3>Dashboard — My Work (#92)</h3>
+        <p>Dashboard groups at the top of the rail panel (above the list): collapsible <strong>Assigned to me</strong>, <strong>Watching</strong>, <strong>Reported by me</strong>, <strong>Recent</strong>. Each group reuses <code>host.tracker.list</code> via 5m <code>inboxCache</code> + 60s <code>document.hidden</code> coalesce:</p>
+        <table>
+          <thead><tr><th>Group</th><th>JQL</th><th>Cache key</th></tr></thead>
+          <tbody>
+            <tr><td>Assigned</td><td><code>assignee = currentUser()</code></td><td><code>{{account}}:dashboard:assigned</code></td></tr>
+            <tr><td>Watching</td><td><code>watcher = currentUser()</code></td><td><code>{{account}}:dashboard:watching</code></td></tr>
+            <tr><td>Reported</td><td><code>reporter = currentUser()</code></td><td><code>{{account}}:dashboard:reported</code></td></tr>
+            <tr><td>Recent</td><td><code>(assignee = currentUser() OR reporter = currentUser()) AND updated &gt; -7d ORDER BY updated DESC</code></td><td><code>{{account}}:dashboard:recent</code></td></tr>
+          </tbody>
+        </table>
+        <p>Each group shows count badge + first 3 keys with state/priority chips; <strong>View all</strong> applies that group’s filter to the main list. Collapsed state is per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:${'{'}account{'}'}</code> (quota → in-memory Map fallback, no throw). Watching <code>watcher</code> 400 → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned; <code>Esc</code> does not close dashboard (only detail/palette/lightbox/bottom-sheet via <code>overlayStack</code>).</p>
+        <div class="callout info">
+          <span class="callout-title">Dashboard collapsed storage</span>
+          <p>Collapsed groups are stored per-account in <code>host.storage</code> under <code>jira:dashboard:collapsed:${'{'}account{'}'}</code>. When <code>host.storage</code> throws (quota), the panel keeps collapsed state in an in-memory Map for the session, so a quota error never breaks the UI.</p>
+        </div>
+        <h3 id="links">Deep links — paste unfurl (#91)</h3>
+        <p>Paste a Jira URL into the search field (<code>paste</code> + <code>drop</code>): <code>/browse/KEY</code> or <code>?selectedIssue=KEY</code> — validates pinned host (<code>*.atlassian.net</code> + custom Jira host, exact <code>hostOrigin</code> or sub-domain), strips extra query to <code>${'{'}origin{'}'}/browse/${'{'}KEY{'}'}</code>, extracts <code>key-number</code> via <code>/\b[A-Z][A-Z0-9]+-\d+\b/gi</code> + <code>isJiraKey</code>/<code>KEY_RE</code>:</p>
+        <table>
+          <thead><tr><th>Input</th><th>Parsed key</th><th>URL</th></tr></thead>
+          <tbody>
+            <tr><td><code>https://acme.atlassian.net/browse/ENG-1</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://acme.atlassian.net/browse/ENG-1?focusedCommentId=123</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://acme.atlassian.net/jira/software/c/projects/ENG/issues/ENG-1?selectedIssue=ENG-1</code></td><td><code>ENG-1</code></td><td><code>https://acme.atlassian.net/browse/ENG-1</code></td></tr>
+            <tr><td><code>https://evil.com/browse/ENG-1</code></td><td>not pinned host → <code>null</code> (no unfurl, plain paste)</td><td>—</td></tr>
+          </tbody>
+        </table>
+        <p>On match, fetches title via <code>host.tracker.get(key)</code> with 5m <code>linkCache</code> (reuse <code>inboxCache</code> pattern, <code>document.hidden</code> aware), copies <code>[[KEY](url) Title]</code> via <code>deepLinkMarkdown(key,title,url)</code> and toasts <code>Copied [[KEY](url) Title]</code>. Detail + palette offer <strong>Copy link</strong> (same helper, no second keydown). Unfurl 401/404 → plain link (<code>[[KEY](url) KEY]</code>) with no error toast; unknown host → plain link, no error. No <code>host.fetch</code> — only <code>host.tracker</code>/<code>host.storage</code>/<code>host.compose</code>/<code>host.openUrl</code>/<code>host.toast</code>.</p>
+        <h3 id="bulk">Bulk triage — checkbox bar (state-only, #82)</h3>
+        <p>Checkbox per row (44px target) with <code>Shift+click</code> range via <code>bulkAddRange</code>/<code>lastClickedIndex</code> and <code>Ctrl/Cmd+click</code> toggle via <code>bulkToggle</code>/<code>bulkIsSelected</code>; bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via existing palette <code>pushOverlay</code>/<code>overlayStack</code> (single <code>document.keydown</code> via <code>keyboard-router</code>, no second listener):</p>
+        <table>
+          <thead><tr><th>Action</th><th>Behaviour</th></tr></thead>
+          <tbody>
+            <tr><td>Checkbox click</td><td>Toggle <code>selectedIds</code> Set; 44px <code>minHeight/minWidth</code>, no Assign/label</td></tr>
+            <tr><td>Shift+click</td><td>Range add between <code>lastClickedIndex</code> and clicked index (<code>shiftKey</code>)</td></tr>
+            <tr><td>Ctrl/Cmd+click</td><td>Toggle single id (<code>ctrlKey</code>/<code>metaKey</code>)</td></tr>
+            <tr><td>Esc</td><td>Clears <code>selectedIds</code> via <code>keyboard-router</code> <code>clearBulkSelection</code>, hides bar</td></tr>
+            <tr><td>Filter change / reload</td><td>Clears <code>selectedIds</code>, hides bar, no stale <code>identifier</code> write</td></tr>
+            <tr><td>Move to …</td><td>State picker overlay → loops <code>host.tracker.items.updateState({identifier, state})</code> per id, gated by <code>hasStateUpdateCap</code>/<code>stateUpdate</code> (toast <code>Connect Jira / update extension</code> when missing, no write)</td></tr>
+            <tr><td>429 per-item</td><td>3×10s retry per <code>identifier</code> (coalesced, one toast) → <code>Moved 4/5 — 1 missing transition</code>; 400 <code>missing transition</code> counted separately</td></tr>
+          </tbody>
+        </table>
+        <p>Watching 400 fallback: <code>watcher = currentUser()</code> denied → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. <code>host.storage</code> quota → in-memory Map fallback, no throw; <code>document.hidden</code> + 429 degrade without throw; <code>npm run verify</code> green. Hide Assign/label entirely (bulk state-only).</p>
       </section>
 
       <section id="on-the-phone">
@@ -365,6 +408,7 @@
             <tr><td>Filters</td><td>Fixed people/state/priority filters plus the account's Jira saved filters as a scope; no raw JQL. The saved filter's JQL stays in Jira and is evaluated under the account's own permissions.</td><td>—</td></tr>
             <tr><td>Accounts</td><td>Several accounts are supported and switchable, on one site or several: 2.10.0 keeps the site with each account.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>, <a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a></td></tr>
             <tr><td>Issue comments</td><td>The reply box posts Markdown as ADF; session comments use the same write. Session comments never post from the OpenChamber desktop app (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</td><td>—</td></tr>
+            <tr><td>Dashboard</td><td>Dashboard groups (<code>assignee</code>, <code>watcher</code>, <code>reporter</code>, Recent <code>updated&gt;-7d</code>) via <code>host.tracker.list</code> + 5m cache + 60s <code>document.hidden</code> skip; collapsible per-account <code>jira:dashboard:collapsed:{account}</code> with in-memory fallback on quota. Watching <code>watcher = currentUser()</code> needs <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; when denied shows chip “watching unavailable → #81” (3 fetches, not duplicate Assigned). <code>Esc</code> does not close dashboard.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a></td></tr>
           </tbody>
         </table>
       </section>
@@ -405,7 +449,7 @@ npm run zip         # openchamber-jira.zip</code></pre>
           <li><strong>OAuth 2.0 3LO</strong> for organizations that block personal API tokens (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</li>
           <li><strong>Create and edit issues</strong> — needs the tracker contract to grow (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</li>
         </ol>
-        <p>Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x), phone tab gate + thumb workflow with offline queue and calendar intent (0.9.0).</p>
+        <p>Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x), phone tab gate + thumb workflow with offline queue and calendar intent (0.9.0), dashboard My Work groups + collapsed storage (0.10.0).</p>
         <p>See all <a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener">open issues and labels</a> for the full list.</p>
         <p class="next-prev"><a href="index.html">← Back to the overview</a><a href="index.html#install">Install →</a></p>
       </section>
