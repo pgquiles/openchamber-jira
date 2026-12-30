@@ -17,3 +17,5 @@ No blocking contradictions. Proceed to T1.
 ## Tasks
 - [x] Task 1: #92 dashboard — groups + storage + site/docs (340 pass, check-guest ready)
 - [ ] Task 2: #91 + #82 bulk state-only — paste unfurl + checkbox bar
+
+Task 1 review: Needs fixes (612d6ec) — Important: source-grep tests not behavioral, watcher query cast undocumented; Minor: missing panel-view.test.ts, badge type, cacheKey docs, placement, 429

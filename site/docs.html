@@ -217,10 +217,10 @@
         <table>
           <thead><tr><th>Group</th><th>JQL</th><th>Cache key</th></tr></thead>
           <tbody>
-            <tr><td>Assigned</td><td><code>assignee = currentUser()</code></td><td><code>anon:dashboard:assigned</code></td></tr>
-            <tr><td>Watching</td><td><code>watcher = currentUser()</code></td><td><code>anon:dashboard:watching</code></td></tr>
-            <tr><td>Reported</td><td><code>reporter = currentUser()</code></td><td><code>anon:dashboard:reported</code></td></tr>
-            <tr><td>Recent</td><td><code>(assignee = currentUser() OR reporter = currentUser()) AND updated &gt; -7d ORDER BY updated DESC</code></td><td><code>anon:dashboard:recent</code></td></tr>
+            <tr><td>Assigned</td><td><code>assignee = currentUser()</code></td><td><code>{{account}}:dashboard:assigned</code></td></tr>
+            <tr><td>Watching</td><td><code>watcher = currentUser()</code></td><td><code>{{account}}:dashboard:watching</code></td></tr>
+            <tr><td>Reported</td><td><code>reporter = currentUser()</code></td><td><code>{{account}}:dashboard:reported</code></td></tr>
+            <tr><td>Recent</td><td><code>(assignee = currentUser() OR reporter = currentUser()) AND updated &gt; -7d ORDER BY updated DESC</code></td><td><code>{{account}}:dashboard:recent</code></td></tr>
           </tbody>
         </table>
         <p>Each group shows count badge + first 3 keys with state/priority chips; <strong>View all</strong> applies that group’s filter to the main list. Collapsed state is per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:${'{'}account{'}'}</code> (quota → in-memory Map fallback, no throw). Watching <code>watcher</code> 400 → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned; <code>Esc</code> does not close dashboard (only detail/palette/lightbox/bottom-sheet via <code>overlayStack</code>).</p>

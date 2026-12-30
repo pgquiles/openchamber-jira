@@ -681,7 +681,7 @@ const fetchDashboard = async (): Promise<void> => {
       if (group.id === 'assigned') {
         options = { state: 'any', people: 'me', priority: 'all', containerId: null };
       } else if (group.id === 'watching') {
-        // watcher = currentUser() — will 400 when site denies watcher, fallback to chip
+        // TODO(#81): hardcoded watcher query to exercise 400 chip, remove when JQL passthrough lands
         options = { state: 'any', people: 'me', priority: 'all', containerId: null, query: 'watcher = currentUser()' } as unknown as Record<string, unknown>;
       } else if (group.id === 'reported') {
         options = { state: 'any', people: 'created', priority: 'all', containerId: null };
@@ -698,12 +698,13 @@ const fetchDashboard = async (): Promise<void> => {
       dashboardData.set(group.id, { items });
     } catch (e: unknown) {
       const msg = parseDashboardError(e);
-      // watcher 400 → chip “watching unavailable → #81” with 3 fetches (do not duplicate Assigned)
-      const errAny = e as { status?: number; body?: unknown; message?: unknown };
+      // watcher 400 or HOST_REJECTED → chip “watching unavailable → #81” with 3 fetches (do not duplicate Assigned)
+      const errAny = e as { status?: number; code?: string; body?: unknown; message?: unknown };
       const status = (errAny as { status?: number })?.status;
+      const code = (errAny as { code?: string })?.code;
       const bodyStr = String((errAny as { body?: unknown })?.body ?? (errAny as { message?: unknown })?.message ?? '');
       const isWatcher = group.id === 'watching' || /watcher/i.test(bodyStr) || /watcher/i.test(group.jql);
-      if (status === 400 && isWatcher) {
+      if (isWatcher && (status === 400 || code === 'HOST_REJECTED')) {
         dashboardData.set(group.id, { items: [], error: msg });
         // do not cache watcher failure — next fetch will retry, but still 3 active fetches
       } else {

@@ -542,6 +542,7 @@ export type DashboardGroup = {
   label: string;
   jql: string;
   cacheKey: string;
+  badge?: number;
 };
 
 export const dashboardGroups = (account: string | null): DashboardGroup[] => {
@@ -575,17 +576,19 @@ export const dashboardGroups = (account: string | null): DashboardGroup[] => {
 };
 
 /** Pure error classifier for dashboard fetches — reusable by T2.
- *  Watching 400 → chip “watching unavailable → #81” (parked #81 JQL passthrough).
+ *  Watching 400 or HOST_REJECTED with watcher → chip “watching unavailable → #81” (parked #81 JQL passthrough).
  *  Other errors → generic message. Never throws. */
 export const parseDashboardError = (e: unknown): string => {
   const err = e as Record<string, unknown> | null | undefined;
   const statusRaw = (err as { status?: unknown; statusCode?: unknown })?.status ?? (err as { statusCode?: unknown })?.statusCode;
   const status = typeof statusRaw === 'number' ? statusRaw : Number(statusRaw);
+  const codeRaw = (err as { code?: unknown })?.code;
+  const code = typeof codeRaw === 'string' ? codeRaw : '';
   const bodyRaw = (err as { body?: unknown; message?: unknown })?.body ?? (err as { message?: unknown })?.message ?? '';
   const body = typeof bodyRaw === 'string' ? bodyRaw : String(bodyRaw ?? '');
   const lowerBody = body.toLowerCase();
   const hasWatcher = lowerBody.includes('watcher') || String((err as { jql?: unknown })?.jql ?? '').toLowerCase().includes('watcher');
-  if (status === 400 && hasWatcher) {
+  if (hasWatcher && (status === 400 || code === 'HOST_REJECTED')) {
     return 'watching unavailable → #81';
   }
   if (Number.isFinite(status) && status !== 0) {
