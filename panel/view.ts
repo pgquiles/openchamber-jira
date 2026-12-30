@@ -147,6 +147,44 @@ export type PreviewCache = {
   clear: () => void;
 };
 
+export const summarizeForChat = (item: GuestTrackerItem): string => {
+  const header = `**${item.identifier} · ${item.title}**`;
+  const meta: string[] = [];
+  if (item.state?.name) meta.push(item.state.name);
+  if (item.priority && item.priority !== 'none') meta.push(item.priority);
+  if (item.container?.name) meta.push(item.container.name);
+  const firstLine = meta.length > 0 ? `${header} — ${meta.join(' · ')}` : header;
+
+  const parts: string[] = [firstLine];
+
+  const desc = typeof item.description === 'string' ? item.description.trim() : '';
+  if (desc !== '') {
+    // truncate description to keep headroom for header+comments within 1M
+    const truncated = desc.length > 800_000 ? `${desc.slice(0, 800_000)}\n… (truncated)` : desc;
+    parts.push(truncated);
+  }
+
+  const comments = item.comments ?? [];
+  if (comments.length > 0) {
+    const newest = comments.slice(-3);
+    if (newest.length > 0) {
+      const commentBlocks = newest.map((c) => {
+        const author = c.author?.name?.trim() || 'Unknown';
+        const body = typeof c.body === 'string' ? c.body : '';
+        const clipped = body.length > 65_536 ? `${body.slice(0, 65_536)}\n… (truncated)` : body;
+        return `**${author}**: ${clipped}`;
+      });
+      parts.push(commentBlocks.join('\n\n'));
+    }
+  }
+
+  let out = parts.join('\n\n');
+  if (out.length >= 1_000_000) {
+    out = `${out.slice(0, 950_000)}\n\n… (truncated to host cap)`;
+  }
+  return out;
+};
+
 export const createPreviewCache = (
   get: (id: string) => Promise<{ connected: false } | { connected: true; item: GuestTrackerItem | null }>,
   ttlMs = 60_000,

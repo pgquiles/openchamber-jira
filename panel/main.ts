@@ -23,6 +23,7 @@ import {
   detailRows,
   rowOf,
   stateOptionsOf,
+  summarizeForChat,
 } from './view.ts';
 import { previewJql } from './jql-assist.ts';
 
@@ -461,6 +462,27 @@ const paintDetail = (): void => {
     onClick: () => {
       if (!connected) return;
       if (selected?.url) void host.openUrl(selected.url);
+    },
+  });
+  mountButton(actions, {
+    label: 'Summarize to chat',
+    variant: 'secondary',
+    disabled: !selected,
+    onClick: () => {
+      const item = selected;
+      if (!item) return;
+      const text = summarizeForChat(item);
+      void host.compose({ text, mode: 'append' }).catch(() => {
+        void host
+          .attach({
+            providerId: item.provider,
+            id: item.identifier,
+            title: item.title,
+            url: item.url,
+            kind: 'issue',
+          })
+          .catch(() => {});
+      });
     },
   });
   detailCard.append(actions);
