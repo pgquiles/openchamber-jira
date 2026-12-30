@@ -14,7 +14,18 @@ import {
   mountSpinner,
 } from '@openchamber/sdk/ui';
 
-import { PEOPLE_OPTIONS, detailRows, rowOf, stateOptionsOf } from './view.ts';
+import {
+  branchHintFor,
+  createPreviewCache,
+  detectKeys,
+  KEY_RE,
+  PEOPLE_OPTIONS,
+  detailRows,
+  rowOf,
+  stateOptionsOf,
+  summarizeForChat,
+} from './view.ts';
+import { previewJql } from './jql-assist.ts';
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -32,9 +43,30 @@ let loading = false;
 let selected: GuestTrackerItem | null = null;
 let search = '';
 
+const previewCache = createPreviewCache((id) => host.tracker.get(id), 60_000);
+
 const statusCard = document.createElement('div');
 const listCard = document.createElement('div');
 const detailCard = document.createElement('div');
+
+const copyBranch = async (): Promise<void> => {
+  if (!selected) return;
+  const hint = branchHintFor(selected);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(hint);
+      return;
+    }
+    throw new Error('no clipboard');
+  } catch {
+    void host.compose({ text: hint }).catch(() => {});
+  }
+};
+
+const openIssue = (): void => {
+  if (!connected) return;
+  if (selected?.url) void host.openUrl(selected.url);
+};
 
 const el = (tag: string, className?: string): HTMLElement => {
   const node = document.createElement(tag);
@@ -57,6 +89,15 @@ style.textContent = `
   .oc-detail .oc-row .oc-value { text-align: right; overflow-wrap: anywhere; }
   .oc-detail .oc-actions { display: flex; gap: 8px; }
   .oc-hidden { display: none !important; }
+  .oc-suggest { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 4px; background: var(--oc-surface, #fff); font-size: 12px; }
+  .oc-suggest-row { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+  .oc-suggest-row:hover { background: var(--oc-hover, #f2f2f2); }
+  .oc-hover-tip { position: fixed; z-index: 100; background: var(--oc-surface, #fff); border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); pointer-events: none; }
+  .oc-jql-preview { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; background: var(--oc-surface, #fff); font-size: 12px; }
+  .oc-jql-preview.oc-hidden { display: none !important; }
+  .oc-jql-text { font-family: monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .oc-jql-warning { color: var(--oc-warning, #b06000); font-size: 11px; }
+  .oc-jql-actions { display: flex; gap: 8px; }
 `;
 document.head.append(style);
 
@@ -92,15 +133,133 @@ const stateSelect = mountSelect(filters, {
     void reload();
   },
 });
+const suggestBox = el('div', 'oc-suggest');
+suggestBox.style.display = 'none';
+filters.append(suggestBox);
+
+// NL→JQL preview below search field (read-only, never auto-executes)
+const jqlPreviewBox = el('div', 'oc-jql-preview oc-hidden');
+const jqlPreviewLabel = el('div');
+jqlPreviewLabel.textContent = 'JQL preview';
+jqlPreviewLabel.style.fontWeight = '600';
+jqlPreviewLabel.style.fontSize = '11px';
+jqlPreviewLabel.style.opacity = '0.7';
+const jqlPreviewText = el('div', 'oc-jql-text');
+const jqlPreviewWarning = el('div', 'oc-jql-warning');
+jqlPreviewWarning.style.display = 'none';
+const jqlPreviewActions = el('div', 'oc-jql-actions');
+jqlPreviewBox.append(jqlPreviewLabel, jqlPreviewText, jqlPreviewWarning, jqlPreviewActions);
+filters.append(jqlPreviewBox);
+let latestPreview: { jql: string; warning?: string } = { jql: '' };
+let applyButton: ReturnType<typeof mountButton>;
+// updatePreview is defined before searchField so searchField onChange can call it;
+// applyButton is assigned after searchField to avoid forward-reference.
+let updatePreview: (value: string) => void = () => {};
+
+const hoverTip = el('div', 'oc-hover-tip');
+hoverTip.style.display = 'none';
+document.body.append(hoverTip);
+
+let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+
+const scheduleSuggest = (value: string): void => {
+  if (suggestTimer) clearTimeout(suggestTimer);
+  const keys = detectKeys(value).slice(0, 5);
+  if (keys.length === 0) {
+    suggestBox.style.display = 'none';
+    suggestBox.replaceChildren();
+    return;
+  }
+  suggestTimer = setTimeout(async () => {
+    const fetched: GuestTrackerItem[] = [];
+    for (const key of keys) {
+      try {
+        const item = await previewCache.fetch(key);
+        if (item) fetched.push(item);
+        if (fetched.length >= 5) break;
+      } catch {
+        // ignore fetch failure
+      }
+    }
+    if (fetched.length === 0) {
+      suggestBox.style.display = 'none';
+      suggestBox.replaceChildren();
+      return;
+    }
+    suggestBox.replaceChildren();
+    for (const item of fetched) {
+      const row = el('div', 'oc-suggest-row');
+      row.textContent = `${item.identifier} · ${item.title}`;
+      row.addEventListener('click', () => {
+        search = item.identifier;
+        query = item.identifier;
+        searchField.update({ value: search });
+        suggestBox.style.display = 'none';
+        void selectItem(item.identifier);
+      });
+      suggestBox.append(row);
+    }
+    suggestBox.style.display = '';
+  }, 200);
+};
+
 const searchField = mountSearchField(filters, {
   value: search,
   placeholder: 'Search summary or key',
   onChange: (value) => {
     search = value;
     query = value.trim() === '' ? null : value.trim();
+    scheduleSuggest(value);
+    updatePreview(value);
     void reload();
   },
 });
+
+applyButton = mountButton(jqlPreviewActions, {
+  label: 'Apply',
+  variant: 'secondary',
+  size: 'xs',
+  disabled: true,
+  onClick: () => {
+    if (!connected) return;
+    if (!latestPreview.jql || latestPreview.warning) return;
+    const jql = latestPreview.jql;
+    if (jql.includes('assignee = currentUser()')) {
+      peopleFilter = 'me';
+      peopleSelect.update({ value: peopleFilter });
+    }
+    if (jql.includes('statusCategory != Done')) {
+      stateFilter = 'open';
+      stateSelect.update({ value: stateFilter });
+    }
+    search = jql;
+    query = jql;
+    searchField.update({ value: search });
+    void reload();
+  },
+});
+
+updatePreview = (value: string): void => {
+  const preview = previewJql(value);
+  latestPreview = preview;
+  if (value.trim() === '' || (preview.jql === '' && !preview.warning)) {
+    jqlPreviewBox.classList.add('oc-hidden');
+    applyButton.update({ disabled: true });
+    return;
+  }
+  jqlPreviewBox.classList.remove('oc-hidden');
+  if (preview.warning) {
+    jqlPreviewText.textContent = '';
+    jqlPreviewWarning.textContent = preview.warning;
+    jqlPreviewWarning.style.display = '';
+    applyButton.update({ disabled: true });
+  } else {
+    jqlPreviewText.textContent = preview.jql;
+    jqlPreviewWarning.style.display = 'none';
+    jqlPreviewWarning.textContent = '';
+    applyButton.update({ disabled: !connected || !!preview.warning || !preview.jql });
+  }
+};
 
 const spinnerBox = el('div');
 spinnerBox.style.display = 'none';
@@ -114,12 +273,74 @@ const list = mountList(listCard, {
   onSelect: (id) => void selectItem(id),
 });
 
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let currentHoverKey: string | null = null;
+
+const attachHoverPreview = (): void => {
+  // Attach once via delegation; use mouseover on listCard
+  // SDK internal: keep in sync with @openchamber/sdk/ui/list (.oc-sdk-row)
+  listCard.addEventListener('mouseover', (event) => {
+    const target = (event.target as HTMLElement).closest(
+      '.oc-sdk-row, [data-testid="tracker-row"]',
+    ) as HTMLElement | null;
+    if (!target) return;
+    const key = target.querySelector('.oc-sdk-row-lead, [data-testid="tracker-row-lead"]')?.textContent?.trim() ?? null;
+    if (!key || !KEY_RE.test(key)) return;
+    if (currentHoverKey === key) return;
+    currentHoverKey = key;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(async () => {
+      try {
+        const item = await previewCache.fetch(key);
+        if (item && currentHoverKey === key) {
+          hoverTip.textContent = item.title;
+          hoverTip.style.display = '';
+          const rect = target.getBoundingClientRect();
+          hoverTip.style.left = `${rect.right + 8}px`;
+          hoverTip.style.top = `${rect.top}px`;
+        }
+      } catch {
+        // ignore
+      }
+    }, 100);
+  });
+  listCard.addEventListener('mouseout', (event) => {
+    const target = (event.target as HTMLElement).closest(
+      '.oc-sdk-row, [data-testid="tracker-row"]',
+    ) as HTMLElement | null;
+    if (!target) return;
+    currentHoverKey = null;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTip.style.display = 'none';
+  });
+};
+
+attachHoverPreview();
+
 const moreButton = mountButton(shell, { label: 'Show more', variant: 'outline', onClick: () => void loadMore() });
 moreButton.update({ disabled: true });
 
 detailCard.className = 'oc-detail';
 detailCard.classList.add('oc-hidden');
 shell.append(detailCard);
+
+document.addEventListener('keydown', (event) => {
+  // Shortcuts: Ctrl/Cmd+Shift+O (open issue) and Ctrl/Cmd+Shift+C (copy branch)
+  // Guarded to detail-visible only; Shift+O/C do not clash with Ctrl/Cmd+K B.
+  if (event.altKey) return;
+  const mod = event.ctrlKey || event.metaKey;
+  if (!mod || !event.shiftKey) return;
+  if (!selected || detailCard.classList.contains('oc-hidden')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'o') {
+    if (!connected || !selected.url) return;
+    event.preventDefault();
+    openIssue();
+  } else if (key === 'c') {
+    event.preventDefault();
+    void copyBranch();
+  }
+});
 
 const refresh = () => void reload();
 
@@ -135,6 +356,7 @@ host.onConnection((connection) => {
   connected = connection.connected;
   accountName = connection.connected ? connection.account : null;
   paintStatus();
+  applyButton.update({ disabled: !connected || !!latestPreview.warning || !latestPreview.jql });
   if (!connection.connected) {
     items = [];
     cursor = null;
@@ -192,11 +414,37 @@ const paintDetail = (): void => {
     line.append(label, value);
     rows.append(line);
   }
+  {
+    const hint = branchHintFor(selected);
+    const branchLine = el('div', 'oc-row');
+    const branchLabel = el('span', 'oc-label');
+    branchLabel.textContent = 'Branch';
+    const branchValue = el('span', 'oc-value');
+    branchValue.style.display = 'inline-flex';
+    branchValue.style.alignItems = 'center';
+    branchValue.style.gap = '6px';
+    branchValue.style.justifyContent = 'flex-end';
+    const hintText = el('span');
+    hintText.textContent = hint;
+    hintText.style.overflowWrap = 'anywhere';
+    const copyWrap = el('span');
+    mountButton(copyWrap, {
+      label: 'Copy',
+      variant: 'ghost',
+      size: 'xs',
+      onClick: () => void copyBranch(),
+    });
+    branchValue.append(hintText, copyWrap);
+    branchLine.append(branchLabel, branchValue);
+    rows.append(branchLine);
+  }
   detailCard.append(rows);
   const actions = el('div', 'oc-actions');
   mountButton(actions, {
     label: 'Link to chat',
+    disabled: !connected,
     onClick: () => {
+      if (!connected) return;
       const item = selected;
       if (!item) return;
       // attach is the host's reference-chip path; a frame whose host refuses
@@ -218,8 +466,33 @@ const paintDetail = (): void => {
     // Chat, VS Code, mobile) it goes to the browser. See upstream #8966.
     label: 'Open issue',
     variant: 'outline',
+    disabled: !connected,
     onClick: () => {
+      if (!connected) return;
       if (selected?.url) void host.openUrl(selected.url);
+    },
+  });
+  mountButton(actions, {
+    label: 'Summarize to chat',
+    variant: 'secondary',
+    disabled: !selected,
+    onClick: () => {
+      const item = selected;
+      if (!item) return;
+      const text = summarizeForChat(item);
+      void host.compose({ text, mode: 'append' }).catch(() => {
+        void host
+          .attach({
+            providerId: item.provider,
+            id: item.identifier,
+            title: item.title,
+            url: item.url,
+            kind: 'issue',
+          })
+          .catch(() => {
+            void host.toast({ kind: 'error', message: 'Could not insert summary' }).catch(() => {});
+          });
+      });
     },
   });
   detailCard.append(actions);
