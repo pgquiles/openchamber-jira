@@ -620,7 +620,6 @@ export const parseJiraUrl = (raw: string, hostOrigin?: string): { key: string; u
   for (const rawKey of candidates) {
     const up = rawKey.toUpperCase();
     if (!isJiraKey(up)) continue;
-    if (!KEY_RE.test(up)) continue;
     found = up;
     break;
   }
@@ -629,10 +628,12 @@ export const parseJiraUrl = (raw: string, hostOrigin?: string): { key: string; u
   return { key: found, url: cleanUrl };
 };
 
-/** Build `[[KEY](url) Title]` Markdown with encoded URL, title from get cache. Pure. */
+/** Build `[[KEY](url) Title]` Markdown with encoded URL, title from get cache. Pure.
+ *  Empty title falls back to key (so [[KEY](url) KEY] not empty). */
 export const deepLinkMarkdown = (key: string, title: string, url: string): string => {
   const safeKey = typeof key === 'string' ? key.trim().toUpperCase() : '';
-  const safeTitle = typeof title === 'string' ? title.trim() : '';
+  const rawTitle = typeof title === 'string' ? title.trim() : '';
+  const safeTitle = rawTitle === '' ? safeKey : rawTitle;
   const safeUrl = typeof url === 'string' ? url.trim() : '';
   const encodedUrl = encodeURI(safeUrl);
   return `[[${safeKey}](${encodedUrl}) ${safeTitle}]`;

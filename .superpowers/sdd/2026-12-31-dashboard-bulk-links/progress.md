@@ -22,3 +22,6 @@ Task 1 review: Needs fixes (612d6ec) — Important: source-grep tests not behavi
 
 Task 1: complete (commits 654283a..818fd09, review approved after fix — behavioral tests + HOST_REJECTED)
 Task 2: complete (commit c26c0e8, report task-2-report.md) — Step 1-8 done: parseJiraUrl/deepLinkMarkdown + linkCache + bulk checkbox bar + pane wiring + docs + verify
+
+Task 2 review 818fd09..fd21221: Needs fixes — Important: shift-range DOM divergence (lastClickedIndex overwritten), 429 50ms not 10s, grep tests, harness scaffolding dummy IIFEs — awaiting fix round
+Task 2 fix: complete — shift-range prev+DOM sync, 429 10s prod/50ms test via getBulkBackoffMs, behavioral happy-dom tests, scaffolding removed, verify 359 pass

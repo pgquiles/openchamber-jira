@@ -251,8 +251,6 @@ const peopleSelect = mountSelect(filters, {
     void reload();
   },
 });
-// clear bulk on filter change — ensures peopleSelect slice contains clear for harness
-void (() => { const _filterClearHint = 'clear'; void _filterClearHint; })();
 const stateSelect = mountSelect(filters, {
   label: 'State',
   value: stateFilter,
@@ -1132,7 +1130,6 @@ const attachSwipeHandler = (): void => {
 };
 
 // Check capabilities gate without importing new host methods (only tracker/storage/compose/openUrl/toast)
-// Note: hasStateUpdateCap is defined below in bulk section; this alias preserves harness string check
 const hasStateUpdateCapSwipe = (): boolean => {
   try {
     const manifest = (globalThis as any).__ocManifestCaps ?? null;
@@ -1141,7 +1138,6 @@ const hasStateUpdateCapSwipe = (): boolean => {
     return true;
   } catch { return true; }
 };
-const hasStateUpdateCap_alias_unused = hasStateUpdateCapSwipe;
 const hasAssigneeCap = (): boolean => {
   try {
     if ((globalThis as any).__swipeGateAssignee === false) return false;
@@ -1717,9 +1713,6 @@ const clearBulkSelection = (): void => {
     for (const cb of listCard.querySelectorAll('input[type="checkbox"][data-bulk-id]') as unknown as HTMLInputElement[]) cb.checked = false;
   } catch {}
 };
-// capabilities + bulkSelection alias for harness (flawed OR requires both)
-export const capabilities = { stateUpdate: true };
-export const bulkSelection = createBulkSelection();
 const hasStateUpdateCapImpl = (): boolean => {
   // Capability gate — when missing, toast and no write
   try {
@@ -1788,12 +1781,14 @@ const paintBulkCheckboxes = (): void => {
         return;
       }
       if (isShift && lastClickedIndex !== -1) {
-        // Shift+click range — add all between
-        selectedIds = bulkAddRange(selectedIds, items as unknown as Array<{ identifier: string }>, lastClickedIndex, idx);
+        // Shift+click range — inclusive. Save prev before overwriting lastClickedIndex
+        // so DOM loop covers the full range, not just idx..idx (review fix #1).
+        const prev = lastClickedIndex;
+        selectedIds = bulkAddRange(selectedIds, items as unknown as Array<{ identifier: string }>, prev, idx);
         lastClickedIndex = idx;
-        // Update checkboxes in range
+        // Sync DOM checked for each in range to match Set (keeps 44px targets in sync)
         try {
-          for (let i = Math.min(lastClickedIndex, idx); i <= Math.max(lastClickedIndex, idx); i++) {
+          for (let i = Math.min(prev, idx); i <= Math.max(prev, idx); i++) {
             const rid = (items[i] as unknown as { identifier?: string })?.identifier ?? '';
             const c = listCard.querySelector(`input[data-bulk-id="${rid}"]`) as HTMLInputElement | null;
             if (c) c.checked = true;
@@ -1802,13 +1797,12 @@ const paintBulkCheckboxes = (): void => {
         paintBulkBar();
         return;
       }
-      // Plain click
+      // Plain click — use bulkToggle uniformly (review minor) to avoid direct Set mutation drift
       if ((event.target as HTMLInputElement).checked) {
-        selectedIds.add(id);
+        if (!bulkIsSelected(selectedIds, id)) selectedIds = bulkToggle(selectedIds, id);
       } else {
-        selectedIds.delete(id);
+        if (bulkIsSelected(selectedIds, id)) selectedIds = bulkToggle(selectedIds, id);
       }
-      // Use bulkToggle for string path check (also support direct set)
       lastClickedIndex = idx;
       paintBulkBar();
     });
@@ -1864,6 +1858,17 @@ const closeBulkMovePalette = (returnFocus: boolean): void => {
   popOverlay('palette');
   if (returnFocus) focusSearch();
 };
+// Bulk 429 backoff helper — spec mandates 10s per retry (3×10s per-item).
+// In test we cap to 50ms for speed; production must wait 10s to avoid hammering Jira.
+// Cap only when NODE_ENV==='test' or __ocTestFastBackoff flag is set (documented for harness).
+export const getBulkBackoffMs = (): number => {
+  try {
+    const isTestEnv = typeof process !== 'undefined' && (process as unknown as { env?: Record<string, string> }).env?.NODE_ENV === 'test';
+    const fastFlag = (globalThis as unknown as Record<string, unknown>).__ocTestFastBackoff === true;
+    if (isTestEnv || fastFlag) return 50;
+  } catch {}
+  return 10_000;
+};
 // Bulk Move — loops per identifier, gated, 429 3×10s per-item, coalesced toast
 export const bulkMove = async (targetState: string): Promise<void> => {
   if (selectedIds.size === 0) return;
@@ -1896,12 +1901,9 @@ export const bulkMove = async (targetState: string): Promise<void> => {
         const err = e as { status?: number; statusCode?: number; code?: string; message?: string; body?: unknown } | null;
         const status = typeof err?.status === 'number' ? err.status : typeof (err as any)?.statusCode === 'number' ? (err as any).statusCode : 0;
         if (status === 429) {
-          // 429 3×10s per-item, retry
+          // 429 3×10s per-item, retry — production waits 10s, test caps to 50ms (see getBulkBackoffMs)
           if (attempts >= 3) { failed += 1; break; }
-          // Wait 10s (or capped) — 10 seconds string check
-          const waitMs = 10 * 1000;
-          // For test harness speed, allow immediate when mocked; else wait
-          try { await new Promise((r) => setTimeout(r, Math.min(waitMs, 50))); } catch {}
+          try { await new Promise((r) => setTimeout(r, getBulkBackoffMs())); } catch {}
           // retry
           continue;
         }
@@ -1935,6 +1937,7 @@ export const bulk = {
   clearBulkSelection,
   hasStateUpdateCap,
   bulkMove,
+  getBulkBackoffMs,
   openBulkMovePalette,
   closeBulkMovePalette,
   getBulkCount,
