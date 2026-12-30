@@ -101,3 +101,72 @@ export const stateOptionsOf = (stateFilters: readonly string[]): Array<{ id: str
     .sort((left, right) => (left === 'open' ? -1 : right === 'open' ? 1 : 0))
     .map((id) => ({ id, label: labels[id] ?? id }));
 };
+
+export const issueKeyRe = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+
+export const detectKeys = (text: string): string[] => {
+  if (typeof text !== 'string' || text === '') return [];
+  const candidates = text.match(/\b[A-Z][A-Z0-9]+-\d+\b/gi) ?? [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of candidates) {
+    const up = raw.toUpperCase();
+    // Filter via issueKeyRe pattern: must be key-number format
+    // Use non-global test to avoid lastIndex side-effects.
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(up)) continue;
+    if (!seen.has(up)) {
+      seen.add(up);
+      out.push(up);
+    }
+  }
+  return out;
+};
+
+export const branchSlugOf = (title: string): string => {
+  const lower = title.toLowerCase();
+  // Replace any run of non-alphanumeric with a single dash
+  let slug = lower.replace(/[^a-z0-9]+/g, '-');
+  // Trim leading/trailing dashes
+  slug = slug.replace(/^-+/, '').replace(/-+$/, '');
+  if (slug === '') return 'issue';
+  if (slug.length > 64) {
+    slug = slug.slice(0, 64);
+    slug = slug.replace(/-+$/, '');
+    if (slug === '') return 'issue';
+  }
+  return slug;
+};
+
+export type PreviewCache = {
+  fetch: (key: string) => Promise<GuestTrackerItem | null>;
+  clear: () => void;
+};
+
+export const createPreviewCache = (
+  get: (id: string) => Promise<{ connected: false } | { connected: true; item: GuestTrackerItem | null }>,
+  ttlMs = 60_000,
+): PreviewCache => {
+  const cache = new Map<string, { item: GuestTrackerItem | null; at: number }>();
+  return {
+    async fetch(key: string): Promise<GuestTrackerItem | null> {
+      const now = Date.now();
+      const cached = cache.get(key);
+      if (cached && now - cached.at < ttlMs) return cached.item;
+      try {
+        const answer = await get(key);
+        if (!answer.connected) {
+          cache.set(key, { item: null, at: now });
+          return null;
+        }
+        const item = (answer as { connected: true; item: GuestTrackerItem | null }).item ?? null;
+        cache.set(key, { item, at: now });
+        return item;
+      } catch {
+        return cached?.item ?? null;
+      }
+    },
+    clear(): void {
+      cache.clear();
+    },
+  };
+};

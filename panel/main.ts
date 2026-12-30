@@ -14,7 +14,7 @@ import {
   mountSpinner,
 } from '@openchamber/sdk/ui';
 
-import { PEOPLE_OPTIONS, detailRows, rowOf, stateOptionsOf } from './view.ts';
+import { createPreviewCache, detectKeys, PEOPLE_OPTIONS, detailRows, rowOf, stateOptionsOf } from './view.ts';
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -31,6 +31,8 @@ let hasMore = false;
 let loading = false;
 let selected: GuestTrackerItem | null = null;
 let search = '';
+
+const previewCache = createPreviewCache((id) => host.tracker.get(id), 60_000);
 
 const statusCard = document.createElement('div');
 const listCard = document.createElement('div');
@@ -57,6 +59,10 @@ style.textContent = `
   .oc-detail .oc-row .oc-value { text-align: right; overflow-wrap: anywhere; }
   .oc-detail .oc-actions { display: flex; gap: 8px; }
   .oc-hidden { display: none !important; }
+  .oc-suggest { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 4px; background: var(--oc-surface, #fff); font-size: 12px; }
+  .oc-suggest-row { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+  .oc-suggest-row:hover { background: var(--oc-hover, #f2f2f2); }
+  .oc-hover-tip { position: fixed; z-index: 100; background: var(--oc-surface, #fff); border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); pointer-events: none; }
 `;
 document.head.append(style);
 
@@ -92,12 +98,64 @@ const stateSelect = mountSelect(filters, {
     void reload();
   },
 });
+const suggestBox = el('div', 'oc-suggest');
+suggestBox.style.display = 'none';
+filters.append(suggestBox);
+
+const hoverTip = el('div', 'oc-hover-tip');
+hoverTip.style.display = 'none';
+document.body.append(hoverTip);
+
+let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+
+const scheduleSuggest = (value: string): void => {
+  if (suggestTimer) clearTimeout(suggestTimer);
+  const keys = detectKeys(value).slice(0, 5);
+  if (keys.length === 0) {
+    suggestBox.style.display = 'none';
+    suggestBox.replaceChildren();
+    return;
+  }
+  suggestTimer = setTimeout(async () => {
+    const fetched: GuestTrackerItem[] = [];
+    for (const key of keys) {
+      try {
+        const item = await previewCache.fetch(key);
+        if (item) fetched.push(item);
+        if (fetched.length >= 5) break;
+      } catch {
+        // ignore fetch failure
+      }
+    }
+    if (fetched.length === 0) {
+      suggestBox.style.display = 'none';
+      suggestBox.replaceChildren();
+      return;
+    }
+    suggestBox.replaceChildren();
+    for (const item of fetched) {
+      const row = el('div', 'oc-suggest-row');
+      row.textContent = `${item.identifier} · ${item.title}`;
+      row.addEventListener('click', () => {
+        search = item.identifier;
+        query = item.identifier;
+        searchField.update({ value: search });
+        suggestBox.style.display = 'none';
+        void selectItem(item.identifier);
+      });
+      suggestBox.append(row);
+    }
+    suggestBox.style.display = '';
+  }, 200);
+};
+
 const searchField = mountSearchField(filters, {
   value: search,
   placeholder: 'Search summary or key',
   onChange: (value) => {
     search = value;
     query = value.trim() === '' ? null : value.trim();
+    scheduleSuggest(value);
     void reload();
   },
 });
@@ -113,6 +171,45 @@ const list = mountList(listCard, {
   emptyText: 'No issues match these filters.',
   onSelect: (id) => void selectItem(id),
 });
+
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let currentHoverKey: string | null = null;
+
+const attachHoverPreview = (): void => {
+  // Attach once via delegation; use mouseover on listCard
+  listCard.addEventListener('mouseover', (event) => {
+    const target = (event.target as HTMLElement).closest('.oc-sdk-row') as HTMLElement | null;
+    if (!target) return;
+    const key = target.querySelector('.oc-sdk-row-lead')?.textContent?.trim() ?? null;
+    if (!key || !/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return;
+    if (currentHoverKey === key) return;
+    currentHoverKey = key;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(async () => {
+      try {
+        const item = await previewCache.fetch(key);
+        if (item && currentHoverKey === key) {
+          hoverTip.textContent = item.title;
+          hoverTip.style.display = '';
+          const rect = target.getBoundingClientRect();
+          hoverTip.style.left = `${rect.right + 8}px`;
+          hoverTip.style.top = `${rect.top}px`;
+        }
+      } catch {
+        // ignore
+      }
+    }, 100);
+  });
+  listCard.addEventListener('mouseout', (event) => {
+    const target = (event.target as HTMLElement).closest('.oc-sdk-row') as HTMLElement | null;
+    if (!target) return;
+    currentHoverKey = null;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTip.style.display = 'none';
+  });
+};
+
+attachHoverPreview();
 
 const moreButton = mountButton(shell, { label: 'Show more', variant: 'outline', onClick: () => void loadMore() });
 moreButton.update({ disabled: true });
@@ -196,7 +293,9 @@ const paintDetail = (): void => {
   const actions = el('div', 'oc-actions');
   mountButton(actions, {
     label: 'Link to chat',
+    disabled: !connected,
     onClick: () => {
+      if (!connected) return;
       const item = selected;
       if (!item) return;
       // attach is the host's reference-chip path; a frame whose host refuses
@@ -218,7 +317,9 @@ const paintDetail = (): void => {
     // Chat, VS Code, mobile) it goes to the browser. See upstream #8966.
     label: 'Open issue',
     variant: 'outline',
+    disabled: !connected,
     onClick: () => {
+      if (!connected) return;
       if (selected?.url) void host.openUrl(selected.url);
     },
   });
