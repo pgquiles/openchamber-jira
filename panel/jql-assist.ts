@@ -50,21 +50,27 @@ export const previewJql = (nl: string): PreviewJqlResult => {
 
   // project tokens: isolated uppercase 2-10 chars, first char letter
   // Detect on original string to preserve case; uppercase tokens only.
+  // B1 fix: filter tokens that are prefixes of issue keys (e.g. PROJ in PROJ-123)
+  // because \b fires at hyphen and would otherwise match PROJ spuriously.
+  const issueKeyReForIgnore = /\b[A-Z][A-Z0-9]+-\d+\b/gi;
+  const ignore = new Set<string>();
+  let km: RegExpExecArray | null;
+  while ((km = issueKeyReForIgnore.exec(trimmed)) !== null) {
+    const prefix = km[0].split('-')[0]!.toUpperCase();
+    ignore.add(prefix);
+  }
   const projectRe = /\b[A-Z][A-Z0-9]{1,9}\b/g;
   const seen = new Set<string>();
   const projects: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = projectRe.exec(trimmed)) !== null) {
     const token = match[0];
-    // Avoid matching words that are already part of issue keys? Issue keys contain hyphen, so not matched.
-    // Also filter out single-letter? Already 2-10.
-    // Dedupe case-sensitive (tokens are uppercase)
+    if (ignore.has(token)) continue;
     if (!seen.has(token)) {
       seen.add(token);
       projects.push(token);
     }
   }
-  // But ensure we don't double-count tokens that are actually keywords like JQL? NL is human text, safe.
   for (const proj of projects) {
     conditions.push(`project = ${proj}`);
   }

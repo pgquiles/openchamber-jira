@@ -376,4 +376,23 @@ describe('NL→JQL preview', () => {
     expect(previewJql('assigned to me').jql).toContain('assignee = currentUser()');
     expect(previewJql('me').jql).toContain('assignee = currentUser()');
   });
+
+  test('previewJql does not treat issue key prefix as project (B1)', () => {
+    expect(previewJql('my PROJ-123').jql).not.toContain('project = PROJ');
+    expect(previewJql('my PROJ-123').jql).toContain('assignee = currentUser()');
+  });
+
+  test('previewJql with only an issue key yields no project', () => {
+    const { jql, warning } = previewJql('PROJ-123');
+    expect(jql).not.toContain('project = PROJ');
+    // bare key alone has no keywords, so empty jql with warning
+    expect(jql).toBe('');
+    expect(warning).toBe('No keywords recognized');
+  });
+
+  test('previewJql ignores prefix even when mixed with real project token', () => {
+    const { jql } = previewJql('my PROJ-123 in ENG');
+    expect(jql).not.toContain('project = PROJ');
+    expect(jql).toContain('project = ENG');
+  });
 });
