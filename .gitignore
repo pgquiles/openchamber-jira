@@ -2,3 +2,4 @@ node_modules/
 openchamber-jira.zip
 *.log
 .DS_Store
+.worktrees/
