@@ -248,11 +248,11 @@ export const paletteItems = (): PaletteItem[] => {
   return base;
 };
 
-/** Filter palette items by typed prefix (case-insensitive substring of label/id). */
+/** Filter palette items by typed prefix (case-insensitive prefix of label/id). */
 export const filterPaletteItems = (prefix: string, items: PaletteItem[] = paletteItems()): PaletteItem[] => {
   const q = prefix.trim().toLowerCase();
   if (q === '') return items;
-  return items.filter((it) => it.label.toLowerCase().includes(q) || it.id.toLowerCase().includes(q));
+  return items.filter((it) => it.label.toLowerCase().startsWith(q) || it.id.toLowerCase().startsWith(q));
 };
 
 /** Next focused index clamped to list bounds; returns -1 when list empty, else 0..length-1. */

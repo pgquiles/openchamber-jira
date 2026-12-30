@@ -633,14 +633,6 @@ const openPalette = (): void => {
     paletteSelectedIndex = 0;
     renderPalette();
   });
-  input.addEventListener('keydown', (e) => {
-    // Allow palette input to handle Enter/Esc/Arrow without bubbling to document handler twice
-    // But we let document handler also handle; stopPropagation to avoid double handling of '/' and Tab
-    if (e.key === 'Escape' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab') {
-      // let document handler manage navigation; prevent input default where needed
-      // but we handle Tab trap specially
-    }
-  });
   panel.append(input);
   const hint = el('div', 'oc-palette-hint');
   hint.textContent = 'ArrowUp/Down to move, Enter to run, Esc to close, Tab to cycle';
@@ -797,27 +789,16 @@ document.addEventListener('keydown', (event) => {
 
   // 4) Esc: hide palette/detail and return focus to searchField
   if (event.key === 'Escape' || event.key === 'Esc') {
-    // If palette was open we already handled above; here handle detail/sample
-    // Search field's own Escape (clear) is handled by SDK mountSearchField internally;
-    // we only handle when not in palette
-    if (paletteOpen) {
-      event.preventDefault();
-      closePalette(true);
-      return;
-    }
-    // Close detail if visible, else just focus search
     if (selected && !detailCard.classList.contains('oc-hidden')) {
       event.preventDefault();
       closeDetail();
       return;
     }
-    // Even when no detail, Esc should focus search and not leak to body
     if (!isInput) {
       event.preventDefault();
       focusSearch();
       return;
     }
-    // When in input, let SDK clear first; we still ensure focus stays on input
     return;
   }
 
