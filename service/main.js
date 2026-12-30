@@ -1992,8 +1992,12 @@ var server = http.createServer((req, res) => {
     const handleHeader = req.headers["x-jira-handle"];
     const instance = instanceHeader?.trim() || null;
     const handle = handleHeader?.trim() || (instance ? instanceHandleCache.get(instance) ?? null : null);
-    if (!instance || !handle) {
-      send(res, 400, { error: "missing instance/handle" });
+    if (!instance) {
+      send(res, 400, { error: "missing instance — set x-jira-instance" });
+      return;
+    }
+    if (!handle) {
+      send(res, 400, { error: "unknown instance — retry after tracker call" });
       return;
     }
     const call = { instance, handle };

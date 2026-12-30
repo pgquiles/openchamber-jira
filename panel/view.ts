@@ -109,6 +109,13 @@ export const attachmentSummaries = (item: GuestTrackerItem): AttachmentSummary[]
 };
 
 /** Fetch an attachment via the pinned service proxy → blob URL.
+ *  Auth is host-injected Bearer via the outbound proxy (service/main.ts
+ *  outbound().request(handle) with call.instance pinning); the panel only
+ *  sends `x-jira-instance` so the service can look up the handle from its
+ *  instanceHandleCache populated on every tracker POST. If the service
+ *  restarted, the cache is empty and the first thumb gets
+ *  400 "unknown instance — retry after tracker call"; this function retries
+ *  once after 200 ms (by then a tracker call often repopulates the cache).
  *  Uses GET /rest/api/3/attachment/content/{id} with x-jira-instance header
  *  (service looks up handle from instance->handle cache, no new cap).
  *  Returns a blob: URL that must be revoked by the caller, or null on 401/404.
@@ -120,10 +127,20 @@ export const fetchAttachmentBlobUrl = async (
 ): Promise<string | null> => {
   if (!id) return null;
   const proxy = `/rest/api/3/attachment/content/${encodeURIComponent(id)}`;
+  const doFetch = async (): Promise<Response> =>
+    fetcher(proxy, { headers: instance ? { 'x-jira-instance': instance } : {} }) as Promise<Response>;
   try {
-    const res = await fetcher(proxy, {
-      headers: instance ? { 'x-jira-instance': instance } : {},
-    });
+    let res = await doFetch();
+    // 400 unknown instance — retry once after 200 ms (service cache may fill
+    // after a tracker call). Distinguishable from 401/404 which are final.
+    if (res.status === 400) {
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        res = await doFetch();
+      } catch {
+        return null;
+      }
+    }
     if (!res.ok) return null;
     const blob = await res.blob();
     // non-image mime still returns blob but caller should show link+mime; we still return blob for image path

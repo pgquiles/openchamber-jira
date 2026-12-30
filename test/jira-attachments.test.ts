@@ -125,6 +125,41 @@ describe('attachment viewer', () => {
   });
 });
 
+  test('fetchAttachmentBlobUrl retries once on 400 unknown instance', async () => {
+    const { fetchAttachmentBlobUrl } = await import('../panel/view.ts');
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    (URL as any).createObjectURL = () => 'blob:mock-retry';
+    (URL as any).revokeObjectURL = () => {};
+    try {
+      let calls = 0;
+      const fakeFetcher = async (url: string, init: any) => {
+        calls++;
+        if (calls === 1) {
+          expect(init.headers['x-jira-instance']).toBe('https://example.atlassian.net');
+          return { ok: false, status: 400, blob: async () => new Blob([]) } as any;
+        }
+        return { ok: true, status: 200, blob: async () => new Blob(['img'], { type: 'image/png' }) } as any;
+      };
+      const blobUrl = await fetchAttachmentBlobUrl('10001', 'https://example.atlassian.net', fakeFetcher as any);
+      expect(blobUrl).toBe('blob:mock-retry');
+      expect(calls).toBe(2);
+    } finally {
+      (URL as any).createObjectURL = origCreate;
+      (URL as any).revokeObjectURL = origRevoke;
+    }
+  });
+
+  test('service proxy 400 distinguishes unknown instance', async () => {
+    const src = await import('node:fs').then(m => m.readFileSync('service/main.ts', 'utf8'));
+    expect(src).toContain('unknown instance — retry after tracker call');
+    expect(src).toContain('missing instance');
+    // panel fetch documents host-injected Bearer
+    const viewSrc = await import('node:fs').then(m => m.readFileSync('panel/view.ts', 'utf8'));
+    expect(viewSrc).toContain('host-injected Bearer');
+    expect(viewSrc).toContain('retry');
+  });
+
 describe('attachmentOf helper', () => {
   test('parses Jira attachment array into id/mime/size/url', async () => {
     const { attachmentOf } = await import('../service/jira-items.ts');

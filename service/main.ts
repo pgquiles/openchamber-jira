@@ -548,9 +548,18 @@ const server = http.createServer((req, res) => {
     const handleHeader = req.headers['x-jira-handle'] as string | undefined;
     const instance = instanceHeader?.trim() || null;
     // Prefer explicit handle header, else lookup cached handle for instance.
+    // Auth is still host-injected Bearer via the outbound proxy (no explicit
+    // token here); the service resolves the handle from prior tracker calls
+    // (instanceHandleCache) so the panel only needs x-jira-instance.
     const handle = handleHeader?.trim() || (instance ? instanceHandleCache.get(instance) ?? null : null);
-    if (!instance || !handle) {
-      send(res, 400, { error: 'missing instance/handle' });
+    if (!instance) {
+      send(res, 400, { error: 'missing instance — set x-jira-instance' });
+      return;
+    }
+    if (!handle) {
+      // First thumb after service restart before any tracker call — cache empty.
+      // Client should retry after a tracker request repopulates instanceHandleCache.
+      send(res, 400, { error: 'unknown instance — retry after tracker call' });
       return;
     }
     const call: Call = { instance, handle };

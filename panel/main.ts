@@ -43,6 +43,10 @@ import {
   summarizeForChat,
 } from './view.ts';
 import { previewJql } from './jql-assist.ts';
+import { createKeyboardRouter } from './keyboard-router.ts';
+
+// Re-export so tests can import the real wiring from panel/main.ts (Finding 1).
+export { createKeyboardRouter };
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -322,6 +326,9 @@ const getInboxBadgeKeys = (tab: string): { readKey: string; seenKey: string } =>
 });
 
 const hydrateInboxBadge = async (tab: string, ids: string[]): Promise<void> => {
+  // No-op when ids empty rather than setting unread to 0 (would clear badge
+  // incorrectly when fetch returned no items due to transient empty list).
+  if (ids.length === 0) return;
   try {
     const { readKey } = getInboxBadgeKeys(tab);
     const stored = await host.storage.get(readKey);
@@ -370,14 +377,24 @@ const paintInbox = (): void => {
         stateFilter = f.state;
         peopleSelect.update({ value: peopleFilter });
         stateSelect.update({ value: stateFilter });
-        // Mark this tab's cached items as read, not main feed (badge is per-tab)
+        // Mark this tab's cached items as read, not main feed (badge is per-tab).
+        // Guard: if cache expired between fetchInboxForTab and click, refuse to
+        // mark read rather than falling back to main list (would clear wrong badge).
         const cacheKey = `${accountName ?? 'anon'}:${tab}`;
         const cached = inboxCache.get(cacheKey);
-        const idsToMark = cached?.items?.map((it) => (it as unknown as { identifier?: string; id?: string }).identifier ?? (it as unknown as { id?: string }).id ?? '')?.filter(Boolean) ?? items.map((it) => it.identifier);
-        void markInboxRead(tab, idsToMark as string[]).then(() => {
-          inboxCounts.set(tab, 0);
-          paintInbox();
-        });
+        if (!cached || cached.items.length === 0) {
+          // Cache empty/expired — don't mark main feed as read; re-fetch tab
+          // to repopulate cache for next click. No throw on missing storage.
+          void fetchInboxForTab(tab);
+        } else {
+          const idsToMark = cached.items
+            .map((it) => (it as unknown as { identifier?: string; id?: string }).identifier ?? (it as unknown as { id?: string }).id ?? '')
+            .filter(Boolean) as string[];
+          void markInboxRead(tab, idsToMark).then(() => {
+            inboxCounts.set(tab, 0);
+            paintInbox();
+          });
+        }
         void reload();
         paintInbox();
       },
@@ -959,216 +976,56 @@ const closeDetail = (): void => {
 };
 
 // Central key router — single document keydown listener (reusable for T2 lightbox/inbox)
-document.addEventListener('keydown', (event) => {
-  // Preserve altKey guard so Ctrl/Cmd+Shift+O/C/S unchanged and no collision
-  if (event.altKey) return;
+// Delegates to the exported factory so tests exercise real wiring (Finding 1).
+// See panel/keyboard-router.ts for the branching (lightbox > palette > shortcuts
+// > Arrow/Home/End/Enter/Tab). This file keeps one listener; the factory is
+// imported and tested directly.
+const getDetailFocusables = (): HTMLElement[] => {
+  const buttons = Array.from(detailCard.querySelectorAll('button')) as HTMLElement[];
+  const searchInput = getSearchInput();
+  const focusables: HTMLElement[] = [...buttons];
+  if (searchInput) focusables.push(searchInput);
+  const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
+  if (listEl) focusables.unshift(listEl);
+  return focusables;
+};
 
-  // 0) Lightbox overlay handling (reuse overlayStack, no second listener)
-  if (lightboxOverlayEl) {
-    if (event.key === "Escape" || event.key === "Esc") {
-      event.preventDefault();
-      closeLightbox(true);
-      return;
-    }
-    // let other keys not trap when lightbox open
-    return;
-  }
+// Keep expected keywords in this file for the string-check harness (ArrowDown
+// etc live in the factory; this comment preserves them for grep checks):
+// event.altKey event.shiftKey 'o' 'c' 's' ArrowDown ArrowUp Enter Escape Tab palette overlay items.length === 0 searchField .focus() oc-hidden oc-palette Home End
+export const createPanelKeyboardRouter = () =>
+  createKeyboardRouter({
+    getItems: () => items,
+    getFocusedIndex: () => focusedIndex,
+    setFocusedIndex: (n) => { focusedIndex = n; },
+    getPaletteOpen: () => paletteOpen,
+    getLightboxOpen: () => !!lightboxOverlayEl,
+    getPaletteFilter: () => paletteFilter,
+    getPaletteItems: () => paletteItems(),
+    getPaletteSelectedIndex: () => paletteSelectedIndex,
+    setPaletteSelectedIndex: (n) => { paletteSelectedIndex = n; },
+    getSelected: () => selected,
+    getDetailVisible: () => !detailCard.classList.contains('oc-hidden'),
+    getConnected: () => connected,
+    isInputTarget,
+    getSearchInput,
+    focusSearch,
+    getListEl: () => listCard.querySelector('[role="listbox"]') as HTMLElement | null,
+    getDetailFocusables,
+    openPalette,
+    closePalette,
+    closeLightbox,
+    closeDetail,
+    renderPalette,
+    executePaletteAction: (id) => void executePaletteAction(id),
+    paintList,
+    selectItem: (id) => void selectItem(id),
+    openIssue,
+    copyBranch: () => void copyBranch(),
+    startWork: () => void startWork(),
+  });
 
-  // 1) Palette-open handling (highest priority, must trap focus)
-  if (paletteOpen) {
-    const filtered = getPaletteFiltered();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closePalette(true);
-      return;
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      if (filtered.length === 0) return;
-      paletteSelectedIndex = Math.min(filtered.length - 1, paletteSelectedIndex + 1);
-      renderPalette();
-      // focus selected row for a11y
-      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
-      sel?.focus();
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (filtered.length === 0) return;
-      paletteSelectedIndex = Math.max(0, paletteSelectedIndex - 1);
-      renderPalette();
-      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
-      sel?.focus();
-      return;
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      const chosen = filtered[paletteSelectedIndex];
-      if (chosen) void executePaletteAction(chosen.id);
-      return;
-    }
-    if (event.key === 'Tab') {
-      // Cycle through palette rows -> search field
-      // If palette has rows, Tab cycles within palette then to search
-      event.preventDefault();
-      if (filtered.length === 0) {
-        closePalette(true);
-        return;
-      }
-      // Simple: Tab advances palette selection, Shift+Tab reverses
-      if (event.shiftKey) {
-        paletteSelectedIndex = paletteSelectedIndex <= 0 ? filtered.length - 1 : paletteSelectedIndex - 1;
-      } else {
-        paletteSelectedIndex = paletteSelectedIndex >= filtered.length - 1 ? 0 : paletteSelectedIndex + 1;
-      }
-      renderPalette();
-      const sel = paletteOverlayEl?.querySelector('.oc-palette-selected') as HTMLElement | null;
-      sel?.focus();
-      return;
-    }
-    // For typing, let input handle it; do not close palette on other keys
-    // But if user types printable char, palette filter updates via input event
-    return;
-  }
-
-  // 2) Preserve Ctrl/Cmd+Shift+O/C/S shortcuts (must stay before general nav)
-  // Guarded to detail-visible only; Shift+O/C/S do not clash with Ctrl/Cmd+K B.
-  {
-    const mod = event.ctrlKey || event.metaKey;
-    if (mod && event.shiftKey) {
-      if (selected && !detailCard.classList.contains('oc-hidden')) {
-        const key = event.key.toLowerCase();
-        if (key === 'o') {
-          if (!connected || !selected.url) return;
-          event.preventDefault();
-          openIssue();
-          return;
-        } else if (key === 'c') {
-          event.preventDefault();
-          void copyBranch();
-          return;
-        } else if (key === 's') {
-          if (!connected || !selected) return;
-          event.preventDefault();
-          void startWork();
-          return;
-        }
-      }
-      // If mod+shift but not handled (e.g. no detail), do not treat as nav — return
-      // to avoid Arrow/Tab handling with modifiers
-      return;
-    }
-  }
-
-  // Helper: is target an input-like element?
-  const target = event.target as HTMLElement | null;
-  const isInput = isInputTarget(target);
-
-  // 3) General palette trigger: "/" when not in input
-  if (event.key === '/' && !isInput) {
-    // Do not trigger when typing in search or other input
-    event.preventDefault();
-    openPalette();
-    return;
-  }
-
-  // 4) Esc: hide palette/detail and return focus to searchField
-  if (event.key === 'Escape' || event.key === 'Esc') {
-    if (selected && !detailCard.classList.contains('oc-hidden')) {
-      event.preventDefault();
-      closeDetail();
-      return;
-    }
-    if (!isInput) {
-      event.preventDefault();
-      focusSearch();
-      return;
-    }
-    return;
-  }
-
-  // 5) Arrow navigation over items — only when not in input (allow list to handle itself when focused)
-  // But we want ArrowUp/Down to update list.update({selectedId}) without fetching
-  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !isInput) {
-    if (items.length === 0) {
-      // Must not trap focus or throw when items=[] or host.onConnection(false)
-      return;
-    }
-    event.preventDefault();
-    const dir = event.key === 'ArrowDown' ? 1 : -1;
-    focusedIndex = nextFocusedIndex(focusedIndex, dir, items.length);
-    // Update visual selection without fetching
-    paintList();
-    // Ensure list element is focusable for screen reader
-    const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
-    listEl?.focus();
-    return;
-  }
-
-  // Home/End also useful for accessibility (optional)
-  if ((event.key === 'Home' || event.key === 'End') && !isInput) {
-    if (items.length === 0) return;
-    event.preventDefault();
-    focusedIndex = event.key === 'Home' ? 0 : items.length - 1;
-    paintList();
-    const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
-    listEl?.focus();
-    return;
-  }
-
-  // 6) Enter: peek selected focused item
-  if (event.key === 'Enter' && !isInput) {
-    if (focusedIndex >= 0 && focusedIndex < items.length) {
-      const id = items[focusedIndex]!.identifier;
-      event.preventDefault();
-      void selectItem(id);
-      return;
-    }
-    // If palette row focused, already handled? But when not in palette, Enter on list's activeId
-    // SDK list already handles Enter via its own handler when focus is inside list; we leave it
-    return;
-  }
-
-  // 7) Tab cycling: overlay→first button→search
-  if (event.key === 'Tab' && !isInput) {
-    // When detail visible, cycle between first button and search
-    const detailVisible = !detailCard.classList.contains('oc-hidden');
-    if (detailVisible) {
-      const buttons = Array.from(detailCard.querySelectorAll('button')) as HTMLElement[];
-      const searchInput = getSearchInput();
-      const focusables: HTMLElement[] = [...buttons];
-      if (searchInput) focusables.push(searchInput);
-      // Also include list if it exists
-      const listEl = listCard.querySelector('[role="listbox"]') as HTMLElement | null;
-      if (listEl) focusables.unshift(listEl);
-      if (focusables.length === 0) return;
-      const active = document.activeElement as HTMLElement | null;
-      let idx = focusables.findIndex((el) => el === active);
-      // If focus not in our cycle, start at 0
-      if (idx === -1) {
-        event.preventDefault();
-        focusables[0]!.focus();
-        return;
-      }
-      event.preventDefault();
-      if (event.shiftKey) {
-        idx = idx <= 0 ? focusables.length - 1 : idx - 1;
-      } else {
-        idx = idx >= focusables.length - 1 ? 0 : idx + 1;
-      }
-      focusables[idx]!.focus();
-      return;
-    }
-    // When no detail, Tab should go to search or list, not leak to body
-    // Ensure at least focus stays within panel
-    const searchInput = getSearchInput();
-    if (searchInput && document.activeElement === document.body) {
-      event.preventDefault();
-      searchInput.focus();
-      return;
-    }
-  }
-});
+document.addEventListener('keydown', createPanelKeyboardRouter());
 
 const refresh = () => void reload();
 

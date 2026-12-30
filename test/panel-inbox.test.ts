@@ -126,4 +126,20 @@ describe('inbox local-first', () => {
     // raw attachment fields must not leak as detailRows
     expect(labels).not.toContain('attachment:1');
   });
+
+  test('hydrateInboxBadge no-op when ids empty (does not clear badge)', async () => {
+    const src = await import('node:fs').then(m => m.readFileSync('panel/main.ts', 'utf8'));
+    expect(src).toContain('if (ids.length === 0) return;');
+    // getUnreadCount returns 0 for empty, but hydrate should no-op
+    const { getUnreadCount } = await import('../panel/view.ts');
+    expect(getUnreadCount([], [])).toBe(0);
+  });
+
+  test('markInboxRead guard — skip when cached null (no fallback to main feed)', async () => {
+    const src = await import('node:fs').then(m => m.readFileSync('panel/main.ts', 'utf8'));
+    expect(src).toContain('if (!cached || cached.items.length === 0)');
+    expect(src).toContain('void fetchInboxForTab(tab)');
+    // old fallback with ?? items.map must not exist
+    expect(src).not.toContain('?? items.map');
+  });
 });
