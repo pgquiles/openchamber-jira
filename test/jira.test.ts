@@ -17,6 +17,7 @@ import {
   priorityFilterNames,
   refusalMessage,
 } from '../service/jira.ts';
+import { previewJql } from '../panel/jql-assist.ts';
 
 const BASE = { state: 'open', people: 'any', priority: 'all', containerId: null } as const;
 const PRIORITIES = ['Highest', 'High', 'Medium', 'Low', 'Lowest'];
@@ -338,5 +339,41 @@ describe('failure codes', () => {
     [503, 'JIRA_UPSTREAM'],
   ])('%i answers %s', (status, code) => {
     expect(failureCode(status)).toBe(code as never);
+  });
+});
+
+describe('NL→JQL preview', () => {
+  test("previewJql translates 'my open bugs in ENG this sprint' to JQL with assignee and issuetype", () => {
+    const { jql } = previewJql('my open bugs in ENG this sprint');
+    expect(jql).toContain('assignee = currentUser()');
+    expect(jql).toContain('issuetype = Bug');
+  });
+
+  test('previewJql maps keywords: open, task, story, project, sprint', () => {
+    const { jql } = previewJql('my open tasks in OPS this sprint');
+    expect(jql).toContain('assignee = currentUser()');
+    expect(jql).toContain('statusCategory != Done');
+    expect(jql).toContain('issuetype = Task');
+    expect(jql).toContain('project = OPS');
+    expect(jql).toContain('sprint in openSprints()');
+  });
+
+  test('previewJql handles stories and project dedupe', () => {
+    const { jql } = previewJql('stories in ENG ENG');
+    expect(jql).toContain('issuetype = Story');
+    expect(jql).toContain('project = ENG');
+    // deduped: project should appear only once
+    expect(jql.split('project = ENG').length - 1).toBe(1);
+  });
+
+  test('previewJql returns warning when no keywords recognized', () => {
+    const { jql, warning } = previewJql('hello world');
+    expect(jql).toBe('');
+    expect(warning).toBe('No keywords recognized');
+  });
+
+  test('previewJql handles me / assigned to me', () => {
+    expect(previewJql('assigned to me').jql).toContain('assignee = currentUser()');
+    expect(previewJql('me').jql).toContain('assignee = currentUser()');
   });
 });

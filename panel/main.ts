@@ -24,6 +24,7 @@ import {
   rowOf,
   stateOptionsOf,
 } from './view.ts';
+import { previewJql } from './jql-assist.ts';
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -91,6 +92,11 @@ style.textContent = `
   .oc-suggest-row { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
   .oc-suggest-row:hover { background: var(--oc-hover, #f2f2f2); }
   .oc-hover-tip { position: fixed; z-index: 100; background: var(--oc-surface, #fff); border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); pointer-events: none; }
+  .oc-jql-preview { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 6px 8px; background: var(--oc-surface, #fff); font-size: 12px; }
+  .oc-jql-preview.oc-hidden { display: none !important; }
+  .oc-jql-text { font-family: monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .oc-jql-warning { color: var(--oc-warning, #b06000); font-size: 11px; }
+  .oc-jql-actions { display: flex; gap: 8px; }
 `;
 document.head.append(style);
 
@@ -129,6 +135,25 @@ const stateSelect = mountSelect(filters, {
 const suggestBox = el('div', 'oc-suggest');
 suggestBox.style.display = 'none';
 filters.append(suggestBox);
+
+// NL→JQL preview below search field (read-only, never auto-executes)
+const jqlPreviewBox = el('div', 'oc-jql-preview oc-hidden');
+const jqlPreviewLabel = el('div');
+jqlPreviewLabel.textContent = 'JQL preview';
+jqlPreviewLabel.style.fontWeight = '600';
+jqlPreviewLabel.style.fontSize = '11px';
+jqlPreviewLabel.style.opacity = '0.7';
+const jqlPreviewText = el('div', 'oc-jql-text');
+const jqlPreviewWarning = el('div', 'oc-jql-warning');
+jqlPreviewWarning.style.display = 'none';
+const jqlPreviewActions = el('div', 'oc-jql-actions');
+jqlPreviewBox.append(jqlPreviewLabel, jqlPreviewText, jqlPreviewWarning, jqlPreviewActions);
+filters.append(jqlPreviewBox);
+let latestPreview: { jql: string; warning?: string } = { jql: '' };
+let applyButton: ReturnType<typeof mountButton>;
+// updatePreview is defined before searchField so searchField onChange can call it;
+// applyButton is assigned after searchField to avoid forward-reference.
+let updatePreview: (value: string) => void = () => {};
 
 const hoverTip = el('div', 'oc-hover-tip');
 hoverTip.style.display = 'none';
@@ -184,9 +209,55 @@ const searchField = mountSearchField(filters, {
     search = value;
     query = value.trim() === '' ? null : value.trim();
     scheduleSuggest(value);
+    updatePreview(value);
     void reload();
   },
 });
+
+applyButton = mountButton(jqlPreviewActions, {
+  label: 'Apply',
+  variant: 'secondary',
+  size: 'xs',
+  disabled: true,
+  onClick: () => {
+    if (!latestPreview.jql || latestPreview.warning) return;
+    const jql = latestPreview.jql;
+    if (jql.includes('assignee = currentUser()')) {
+      peopleFilter = 'me';
+      peopleSelect.update({ value: peopleFilter });
+    }
+    if (jql.includes('statusCategory != Done')) {
+      stateFilter = 'open';
+      stateSelect.update({ value: stateFilter });
+    }
+    search = jql;
+    query = jql;
+    searchField.update({ value: search });
+    void reload();
+  },
+});
+
+updatePreview = (value: string): void => {
+  const preview = previewJql(value);
+  latestPreview = preview;
+  if (value.trim() === '' || (preview.jql === '' && !preview.warning)) {
+    jqlPreviewBox.classList.add('oc-hidden');
+    applyButton.update({ disabled: true });
+    return;
+  }
+  jqlPreviewBox.classList.remove('oc-hidden');
+  if (preview.warning) {
+    jqlPreviewText.textContent = '';
+    jqlPreviewWarning.textContent = preview.warning;
+    jqlPreviewWarning.style.display = '';
+    applyButton.update({ disabled: true });
+  } else {
+    jqlPreviewText.textContent = preview.jql;
+    jqlPreviewWarning.style.display = 'none';
+    jqlPreviewWarning.textContent = '';
+    applyButton.update({ disabled: false });
+  }
+};
 
 const spinnerBox = el('div');
 spinnerBox.style.display = 'none';
