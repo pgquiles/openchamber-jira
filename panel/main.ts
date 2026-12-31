@@ -57,6 +57,7 @@ import {
   recentKey,
   removeOfflineQueueEntry,
   rowOf,
+  formatExplainPrompt,
   shouldStoreRecent,
   stateOptionsOf,
   summarizeForChat,
@@ -2603,6 +2604,40 @@ const paintDetail = (): void => {
           .catch(() => {
             void host.toast({ kind: 'error', message: 'Could not insert summary' }).catch(() => {});
           });
+      });
+    },
+  });
+  mountButton(actions, {
+    label: 'Ask about issue',
+    variant: 'ghost',
+    disabled: !selected,
+    onClick: () => {
+      const item = selected;
+      if (!item) return;
+      // default question "Explain this issue" — prompt via formatExplainPrompt (pure, 950k + 2MB cap, no token leak)
+      const text = formatExplainPrompt(item as any, '');
+      // host.compose is the only write channel; fallback to chip+toast when missing (old host <2.10)
+      if (typeof (host as any).compose !== 'function') {
+        void host.attach({
+          providerId: item.provider,
+          id: item.identifier,
+          title: item.title,
+          url: item.url,
+          kind: 'issue',
+        }).catch(() => {});
+        void host.toast({ kind: 'info', message: 'Copied for chat', copy: { text } }).catch(() => {});
+        return;
+      }
+      void (host as any).compose({ text, mode: 'append' }).catch(() => {
+        void host.attach({
+          providerId: item.provider,
+          id: item.identifier,
+          title: item.title,
+          url: item.url,
+          kind: 'issue',
+        }).catch(() => {
+          void host.toast({ kind: 'info', message: 'Copied for chat', copy: { text } }).catch(() => {});
+        });
       });
     },
   });

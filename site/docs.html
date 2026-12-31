@@ -255,6 +255,26 @@
           </tbody>
         </table>
         <p>Watching 400 fallback: <code>watcher = currentUser()</code> denied → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. <code>host.storage</code> quota → in-memory Map fallback, no throw; <code>document.hidden</code> + 429 degrade without throw; <code>npm run verify</code> green. Hide Assign/label entirely (bulk state-only).</p>
+        <h3 id="explain">Explain Q&A — ask about issue (#93)</h3>
+        <p><strong>Ask about issue</strong> in peek/detail next to <strong>Summarize to chat</strong>: builds <code>About KEY: summarizeForChat(item)</code> (description truncated 800k + first 3 comments 65k each, joined, sliced to 950k cap) + <code>Q: question || 'Explain this issue'</code> + <code>Issue: KEY url</code> via pure <code>formatExplainPrompt(item:{key,summary,url}, question:string):string</code> (plain text, no HTML, no host call, caps total at 2MB slice if &gt;2_000_000):</p>
+        <pre><code>About ENG-123: **ENG-123 · Fix crash** — In Progress — high — Eng Project
+Steps to reproduce crash
+**Alice**: first comment
+
+Q: what blocks this?
+
+Issue: ENG-123 https://acme.atlassian.net/browse/ENG-123</code></pre>
+        <table>
+          <thead><tr><th>Behaviour</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Button</td><td><code>Ask about issue</code> next to Summarize in peek/detail (<code>oc-actions</code>), 44px target via existing CSS; on click <code>formatExplainPrompt</code> + <code>host.compose({text, mode:'append'})</code> + cite key</td></tr>
+            <tr><td>Fallback</td><td>When <code>typeof host.compose !== 'function'</code> (old OpenChamber &lt;2.10), fallback to chip <code>host.attach</code> + toast <code>Copied for chat</code> with <code>copy:{text}</code>, no throw</td></tr>
+            <tr><td>Budget</td><td>2MB+ issue (long description + 100 comments) → truncated <code>summarizeForChat</code> 950k cap, <code>host.compose</code> text ≤2MB, no token in payload (service <code>service/main.ts:54</code> pinned proxy + <code>instanceHandleCache</code>, token never leaves proxy)</td></tr>
+            <tr><td>XSS</td><td>Question with <code>"&lt;script&gt;"</code> → <code>summarizeForChat</code> escaped, <code>host.compose</code> text preserves as plain text, does not execute</td></tr>
+            <tr><td>Keyboard</td><td>Single <code>document.addEventListener('keydown')</code> via <code>panel/keyboard-router.ts</code> — reuse <code>pushOverlay</code>/<code>overlayStack</code>, preserve <code>Ctrl/Cmd+Shift+O/C/S</code> + <code>altKey</code> guard, no second keydown</td></tr>
+          </tbody>
+        </table>
+        <p>No <code>host.registerPalette</code>/<code>host.fetch</code>, no raw JQL, no <code>attachments.upload</code>; API <code>openchamber.apiVersion 1</code>, <code>tracker.wire 1</code>, <code>identifier key-number</code>, <code>urls.item ["/browse/{id}"]</code>, <code>engines.openchamber &gt;=2.12.0</code>, SDK 2.10.2.</p>
       </section>
 
       <section id="on-the-phone">
@@ -409,6 +429,7 @@
             <tr><td>Accounts</td><td>Several accounts are supported and switchable, on one site or several: 2.10.0 keeps the site with each account.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>, <a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a></td></tr>
             <tr><td>Issue comments</td><td>The reply box posts Markdown as ADF; session comments use the same write. Session comments never post from the OpenChamber desktop app (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</td><td>—</td></tr>
             <tr><td>Dashboard</td><td>Dashboard groups (<code>assignee</code>, <code>watcher</code>, <code>reporter</code>, Recent <code>updated&gt;-7d</code>) via <code>host.tracker.list</code> + 5m cache + 60s <code>document.hidden</code> skip; collapsible per-account <code>jira:dashboard:collapsed:{account}</code> with in-memory fallback on quota. Watching <code>watcher = currentUser()</code> needs <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; when denied shows chip “watching unavailable → #81” (3 fetches, not duplicate Assigned). <code>Esc</code> does not close dashboard.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a></td></tr>
+            <tr><td>Explain Q&A</td><td><strong>Ask about issue</strong> via <code>formatExplainPrompt</code> + <code>host.compose({text, mode:'append'})</code>; pure, 800k + 65k×3 → 950k cap, total ≤2MB slice, <code>typeof host.compose !== 'function'</code> → chip + toast <code>Copied for chat</code>, XSS plain text, no token leak.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/93" target="_blank" rel="noopener">#93</a></td></tr>
           </tbody>
         </table>
       </section>

@@ -323,6 +323,97 @@ export const summarizeForChat = (item: GuestTrackerItem): string => {
   return out;
 };
 
+/** Pure helper for Explain Q&A (#93): builds the host.compose text via summarizeForChat
+ *  (desc 800k + 3 comments 65k each, 950k cap). Returns plain text (no HTML exec),
+ *  capped at 2MB. No host call. */
+export const formatExplainPrompt = (
+  item: GuestTrackerItem | { key?: string; summary?: string; url?: string; identifier?: string; title?: string; description?: string | null; comments?: GuestTrackerItem['comments'] } | any,
+  question: string,
+): string => {
+  const key =
+    typeof item?.identifier === 'string' && item.identifier.trim() !== ''
+      ? item.identifier.trim()
+      : typeof item?.key === 'string' && item.key.trim() !== ''
+        ? item.key.trim().toUpperCase()
+        : 'UNKNOWN';
+  const url =
+    typeof item?.url === 'string' && item.url.trim() !== ''
+      ? item.url.trim()
+      : typeof item?.identifier === 'string' && item.identifier
+        ? `https://unknown/browse/${item.identifier}`
+        : '';
+  const normalized: GuestTrackerItem = (() => {
+    // If item already looks like GuestTrackerItem (has identifier), reuse
+    if (item && typeof item.identifier === 'string' && typeof item.title === 'string') {
+      return item as GuestTrackerItem;
+    }
+    // Synthesize minimal GuestTrackerItem for summarizeForChat from key/summary shape
+    const title = typeof item?.title === 'string' ? item.title : typeof item?.summary === 'string' ? item.summary : '';
+    const description = typeof item?.description === 'string' ? item.description : '';
+    const comments = Array.isArray(item?.comments) ? item.comments : [];
+    return {
+      provider: (item?.provider as string) ?? 'ext-jira-tracker',
+      id: (item?.id as string) ?? key,
+      identifier: key,
+      title,
+      url,
+      state: item?.state ?? null,
+      priority: item?.priority ?? null,
+      container: item?.container ?? null,
+      description,
+      comments,
+      updatedAt: item?.updatedAt ?? null,
+    } as unknown as GuestTrackerItem;
+  })();
+  let summarize = '';
+  try {
+    summarize = summarizeForChat(normalized);
+  } catch {
+    // Fallback inline truncate if summarizeForChat fails (should not happen)
+    const descRaw = typeof normalized.description === 'string' ? normalized.description.trim() : '';
+    const desc = descRaw.length > DESC_PRE_CAP ? `${descRaw.slice(0, DESC_PRE_CAP)}\n… (truncated)` : descRaw;
+    const cmts = (normalized.comments ?? []).slice(-3).map((c: any) => {
+      const author = c?.author?.name?.trim() || 'Unknown';
+      const body = typeof c?.body === 'string' ? c.body : '';
+      const clipped = body.length > COMMENT_PRE_CAP ? `${body.slice(0, COMMENT_PRE_CAP)}\n… (truncated)` : body;
+      return `**${author}**: ${clipped}`;
+    }).join('\n\n');
+    const parts = [`**${key} · ${normalized.title ?? ''}**`];
+    if (desc) parts.push(desc);
+    if (cmts) parts.push(cmts);
+    summarize = parts.join('\n\n');
+    if (summarize.length >= 1_000_000) summarize = `${summarize.slice(0, TOTAL_CAP)}\n\n… (truncated to host cap)`;
+  }
+  const q = typeof question === 'string' ? question.trim() : '';
+  const qLine = q !== '' ? q : 'Explain this issue';
+  let out = `About ${key}: ${summarize}\n\nQ: ${qLine}\n\nIssue: ${key} ${url}`;
+  if (out.length > 2_000_000) out = out.slice(0, 2_000_000);
+  return out;
+};
+
+/** Ask about issue via host.compose with fallback chip+toast when host.compose missing.
+ *  Pure wiring helper for T2 reuse; never leaks token. Returns the prompt text. */
+export const askAboutIssue = async (
+  item: GuestTrackerItem | { key?: string; summary?: string; url?: string; identifier?: string; title?: string } | any,
+  question: string = '',
+  hostLike?: { compose?: (opts: { text: string; mode?: string }) => Promise<unknown>; toast?: (opts: { message: string; kind?: string; copy?: { text: string } }) => Promise<unknown> },
+): Promise<string> => {
+  const text = formatExplainPrompt(item, question);
+  try {
+    if (hostLike && typeof (hostLike as any).compose === 'function') {
+      await (hostLike as any).compose({ text, mode: 'append' });
+      return text;
+    }
+    // compose missing -> fallback chip + toast "Copied for chat"
+    if (hostLike && typeof (hostLike as any).toast === 'function') {
+      try {
+        await (hostLike as any).toast({ kind: 'info', message: 'Copied for chat', copy: { text } });
+      } catch {}
+    }
+  } catch {}
+  return text;
+};
+
 export type PaletteItem = { id: string; label: string; action: string };
 
 /** One entry per detail action + per preset, with exact button labels. No new strings. */
