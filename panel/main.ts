@@ -66,6 +66,7 @@ import {
 } from './view.ts';
 import { previewJql } from './jql-assist.ts';
 import { createKeyboardRouter } from './keyboard-router.ts';
+import { formatIntentResponse, formatWidgetSnapshot, indexSpotlightEntry } from './widget.ts';
 
 // Re-export so tests can import the real wiring from panel/main.ts (Finding 1).
 export { createKeyboardRouter };
@@ -1984,6 +1985,195 @@ export const bulk = {
   openBulkMovePalette,
   closeBulkMovePalette,
   getBulkCount,
+};
+
+// ---- Mobile widget / Siri / Spotlight (#101, #102) — glanceable via host.tracker ----
+// Reuses single createKeyboardRouter+overlayStack (no second document keydown).
+// Token never leaves proxy: all via host.tracker pinned proxy + instanceHandleCache (service/main.ts:54).
+// Graceful 401/404 → toast chip, no throw, tap still opens browse/{id} fallback.
+
+const getWidgetSnapshot = async (): Promise<{ assignedCount: number; dueTodayCount: number; recentKeys: string[] }> => {
+  // host.storage.get(recentKey) + host.tracker.list → snapshot
+  // Tap opens panel tab #96 if present else host.openUrl browse/{id} (as #55)
+  let recentKeysFromStorage: string[] = [];
+  try {
+    const stored = await host.storage.get(getRecentKey());
+    if (Array.isArray(stored)) recentKeysFromStorage = (stored as unknown[]).filter((v): v is string => typeof v === "string").slice(0, 2);
+  } catch {}
+  try {
+    const answer = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (!answer.connected) {
+      // stale counts with Connect Jira / update extension chip, no throw, tap still opens browse/{id} fallback
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      // return snapshot from storage recent + zero counts
+      return { assignedCount: 0, dueTodayCount: 0, recentKeys: recentKeysFromStorage };
+    }
+    const snapshot = formatWidgetSnapshot((answer as unknown as { items: unknown[] }).items as unknown[]);
+    // Merge recent from storage if snapshot recent empty but storage has values
+    if (snapshot.recentKeys.length === 0 && recentKeysFromStorage.length > 0) {
+      snapshot.recentKeys = recentKeysFromStorage;
+    }
+    return snapshot;
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    if (status === 401 || status === 404) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+    } else {
+      // generic degrade without throw
+      void host.toast({ kind: "info", message: "Could not refresh widget" }).catch(() => {});
+    }
+    return { assignedCount: 0, dueTodayCount: 0, recentKeys: recentKeysFromStorage };
+  }
+};
+
+const handleWidgetTap = async (key?: string): Promise<void> => {
+  // Widget path: host.storage.get(recentKey) + host.tracker.list → snapshot, tap opens panel tab #96 if present else host.openUrl browse/{id}
+  const targetKey = typeof key === "string" && key.trim() !== "" ? key.trim().toUpperCase() : null;
+  if (targetKey) {
+    // Open specific issue via spotlight/widget tap
+    try {
+      const entry = indexSpotlightEntry({ key: targetKey, url: `/browse/${targetKey}` } as unknown);
+      const browseUrl = entry.url;
+      // Try to open via host.tracker.get then host.openUrl, fallback to browseUrl directly
+      try {
+        const ans = await host.tracker.get(targetKey);
+        if (ans.connected && (ans as { item?: { url?: string } }).item?.url) {
+          void host.openUrl((ans as { item: { url: string } }).item.url);
+          return;
+        }
+      } catch {}
+      // Phone tab #96 if present else host.openUrl browse/{id} fallback
+      // No new scopes, token never leaves proxy
+      // Check for phone layout tab presence via document
+      try {
+        const phoneTab = document.querySelector("[data-testid='phone-tab-jira']") as HTMLElement | null;
+        if (phoneTab && typeof phoneTab.click === "function") {
+          phoneTab.click();
+          return;
+        }
+      } catch {}
+      void host.openUrl(browseUrl);
+    } catch {
+      void host.openUrl(`/browse/${targetKey}`);
+    }
+    return;
+  }
+  // No key: open widget snapshot first item or recent
+  try {
+    const snap = await getWidgetSnapshot();
+    const firstKey = snap.recentKeys[0];
+    if (firstKey) {
+      void host.openUrl(`/browse/${firstKey}`);
+      return;
+    }
+    // If no recent, try to select first assigned item via list
+    const ans = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (ans.connected) {
+      const items = (ans as { items: Array<{ identifier?: string; id?: string }> }).items;
+      const first = items[0];
+      const id = (first as unknown as { identifier?: string })?.identifier ?? (first as unknown as { id?: string })?.id;
+      if (id) {
+        void host.openUrl(`/browse/${id}`);
+        return;
+      }
+    }
+    // fallback: no throw, toast
+    void host.toast({ kind: "info", message: "No recent issues — open panel" }).catch(() => {});
+  } catch {
+    void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+  }
+};
+
+const handleIntent = async (query: string): Promise<string> => {
+  // Siri/Spotlight entry points calling host.tracker.list({state:'open', people:'me'}) → formatWidgetSnapshot/formatIntentResponse → OS response + host.openUrl fallback on tap (as #55)
+  const q = typeof query === "string" ? query.trim() : "";
+  try {
+    const answer = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (!answer.connected) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      return `Jira not connected — ${q}`;
+    }
+    const items = (answer as { items: unknown[] }).items as unknown[];
+    // Use previewJql heuristic + About queue: summarizeForChat(firstItem) + Q: query + Issue: KEY url, total slice 2MB, pure plain text, no token
+    const response = formatIntentResponse(q, items as never[]);
+    return response;
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    void host.toast({ kind: "info", message: status === 401 || status === 404 ? "Connect Jira / update extension" : "Could not handle intent" }).catch(() => {});
+    return q ? `Could not handle: ${q}` : "Could not handle intent";
+  }
+};
+
+const handleOpenIntent = async (key: string): Promise<void> => {
+  // Open ENG-123 intent → host.tracker.get(id) → host.openUrl + host.compose chip fallback
+  const k = typeof key === "string" ? key.trim().toUpperCase() : "";
+  if (!k || !KEY_RE.test(k)) {
+    void host.toast({ kind: "info", message: `Unknown issue ${k}` }).catch(() => {});
+    return;
+  }
+  try {
+    const ans = await host.tracker.get(k);
+    if (!ans.connected) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    const item = (ans as { item?: { url?: string; identifier?: string; title?: string } | null }).item;
+    if (!item) {
+      void host.toast({ kind: "info", message: `Not found ${k}` }).catch(() => {});
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    // host.openUrl fallback on tap (as #55 Open issue) — token never leaves proxy via host.tracker pinned proxy
+    if (item.url) void host.openUrl(item.url);
+    else void host.openUrl(`/browse/${k}`);
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    if (status === 401 || status === 404) void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+    else void host.toast({ kind: "info", message: `Could not open ${k}` }).catch(() => {});
+    void host.openUrl(`/browse/${k}`);
+  }
+};
+
+const handleSpotlightSelect = async (rawKey: string): Promise<void> => {
+  // Spotlight entry → indexSpotlightEntry preserves key+title+url for browse/{id} fallback
+  const k = typeof rawKey === "string" ? rawKey.trim().toUpperCase() : "";
+  if (!k) return;
+  try {
+    const ans = await host.tracker.get(k);
+    if (!ans.connected) {
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    const item = (ans as { item?: { url?: string } | null }).item;
+    const entry = indexSpotlightEntry(item ? (item as never) : ({ key: k } as never));
+    void host.openUrl(entry.url);
+  } catch {
+    void host.openUrl(`/browse/${k}`);
+  }
+};
+
+// Expose for tests/harness — widget + intents via allowed host surfaces only, no raw JQL, no attachments upload
+export const widget = {
+  getWidgetSnapshot,
+  handleWidgetTap,
+  handleIntent,
+  handleOpenIntent,
+  handleSpotlightSelect,
+  formatWidgetSnapshot,
+  formatIntentResponse,
+  indexSpotlightEntry,
+};
+
+// Intent handlers (Siri/Spotlight entry points) calling host.tracker.list({state:'open', people:'me'}) → formatWidgetSnapshot/formatIntentResponse → OS response + host.openUrl fallback
+export const intents = {
+  showQueue: (query: string) => handleIntent(query),
+  openIssue: (key: string) => handleOpenIntent(key),
+  spotlight: (item: unknown) => indexSpotlightEntry(item as never),
+  widgetTap: (key?: string) => handleWidgetTap(key),
 };
 
 // Wire thumb workflow handlers after all definitions (avoid hoist error)
