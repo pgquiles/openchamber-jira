@@ -58,6 +58,8 @@ import {
   removeOfflineQueueEntry,
   rowOf,
   formatExplainPrompt,
+  formatCommitMessage,
+  formatPrDescription,
   shouldStoreRecent,
   stateOptionsOf,
   summarizeForChat,
@@ -104,6 +106,45 @@ const copyBranch = async (): Promise<void> => {
   }
 };
 
+const copyCommitMessage = async (): Promise<void> => {
+  if (!selected) return;
+  const text = formatCommitMessage(selected as any);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      void host.toast({ kind: 'success', message: 'Copied commit message' }).catch(() => {});
+      return;
+    }
+    throw new Error('no clipboard');
+  } catch {
+    // fallback to host.toast with copy:{text} pattern (reuse copyBranch fallback)
+    void host.toast({ kind: 'success', message: 'Copied commit message', copy: { text } }).catch(() => {});
+  }
+};
+
+const insertPrDescription = async (): Promise<void> => {
+  if (!selected) return;
+  const prText = formatPrDescription(selected as any);
+  // host.compose is the only write channel for PR description; fallback chip+toast when missing (old host <2.10)
+  if (typeof (host as any).compose === 'function') {
+    try {
+      await (host as any).compose({ text: prText, mode: 'append' });
+      return;
+    } catch {}
+  }
+  // fallback chip+toast "Copied for PR" (same pattern as Ask button f852f98)
+  try {
+    await host.attach({
+      providerId: selected.provider,
+      id: selected.identifier,
+      title: selected.title,
+      url: selected.url,
+      kind: 'issue',
+    } as any).catch(() => {});
+  } catch {}
+  void host.toast({ kind: 'info', message: 'Copied for PR', copy: { text: prText } }).catch(() => {});
+};
+
 const startWork = async (): Promise<void> => {
   if (!selected) return;
   const hint = branchHintFor(selected);
@@ -145,7 +186,8 @@ style.textContent = `
   .oc-detail .oc-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
   .oc-detail .oc-row .oc-label { opacity: 0.7; }
   .oc-detail .oc-row .oc-value { text-align: right; overflow-wrap: anywhere; }
-  .oc-detail .oc-actions { display: flex; gap: 8px; }
+  .oc-detail .oc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .oc-actions button { min-height: 44px; min-width: 44px; }
   .oc-hidden { display: none !important; }
   .oc-suggest { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--oc-border, #ddd); border-radius: 6px; padding: 4px; background: var(--oc-surface, #fff); font-size: 12px; }
   .oc-suggest-row { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
@@ -2640,6 +2682,18 @@ const paintDetail = (): void => {
         });
       });
     },
+  });
+  mountButton(actions, {
+    label: 'Copy commit message',
+    variant: 'ghost',
+    disabled: !selected,
+    onClick: () => void copyCommitMessage(),
+  });
+  mountButton(actions, {
+    label: 'Insert PR description',
+    variant: 'ghost',
+    disabled: !selected,
+    onClick: () => void insertPrDescription(),
   });
   detailCard.append(actions);
 };

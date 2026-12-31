@@ -414,6 +414,115 @@ export const askAboutIssue = async (
   return text;
 };
 
+/** Pure helper for Commit/PR (#95): commit message from issue key+summary+url.
+ *  Returns `${key}: ${summary?.trim() || '(no summary)'}\n\nIssue: ${key} ${url}`.
+ *  Handles missing url gracefully (omits url, never 'undefined'), pure, no host call.
+ *  Key uppercased; summary falls back to '(no summary)' when empty. */
+export const formatCommitMessage = (
+  item: GuestTrackerItem | { key?: string; summary?: string; url?: string; identifier?: string; title?: string; id?: string } | any,
+): string => {
+  if (item == null || typeof item !== 'object') {
+    return `UNKNOWN: (no summary)\n\nIssue: UNKNOWN`;
+  }
+  const rawKey =
+    typeof (item as any).identifier === 'string' && (item as any).identifier.trim() !== ''
+      ? (item as any).identifier.trim()
+      : typeof (item as any).key === 'string' && (item as any).key.trim() !== ''
+        ? (item as any).key.trim()
+        : typeof (item as any).id === 'string' && (item as any).id.trim() !== ''
+          ? (item as any).id.trim()
+          : 'UNKNOWN';
+  const key = rawKey.toUpperCase();
+  const rawSummary =
+    typeof (item as any).summary === 'string'
+      ? (item as any).summary
+      : typeof (item as any).title === 'string'
+        ? (item as any).title
+        : '';
+  const summary = typeof rawSummary === 'string' && rawSummary.trim() !== '' ? rawSummary.trim() : '(no summary)';
+  const urlRaw = typeof (item as any).url === 'string' ? (item as any).url.trim() : '';
+  const url = urlRaw;
+  if (url !== '') {
+    return `${key}: ${summary}\n\nIssue: ${key} ${url}`;
+  }
+  return `${key}: ${summary}\n\nIssue: ${key}`;
+};
+
+/** Pure helper for PR description (#95): summary + summarizeForChat with caps.
+ *  Reuses summarizeForChat (desc 800k + 3×65k, 950k cap) + total 2MB slice.
+ *  Handles flexible item shape (GuestTrackerItem or minimal {key,summary,url,description,comments}).
+ *  XSS safe — plain text, preserves <script> as text, never executes. */
+export const formatPrDescription = (
+  item: GuestTrackerItem | { key?: string; summary?: string; url?: string; identifier?: string; title?: string; description?: string | null; comments?: GuestTrackerItem['comments'] } | any,
+): string => {
+  if (item == null || typeof item !== 'object') return '';
+  const key =
+    typeof (item as any).identifier === 'string' && (item as any).identifier.trim() !== ''
+      ? (item as any).identifier.trim()
+      : typeof (item as any).key === 'string' && (item as any).key.trim() !== ''
+        ? (item as any).key.trim().toUpperCase()
+        : typeof (item as any).id === 'string' && (item as any).id.trim() !== ''
+          ? (item as any).id.trim().toUpperCase()
+          : 'UNKNOWN';
+  const url =
+    typeof (item as any).url === 'string' && (item as any).url.trim() !== ''
+      ? (item as any).url.trim()
+      : typeof (item as any).identifier === 'string' && (item as any).identifier
+        ? `https://unknown/browse/${(item as any).identifier}`
+        : '';
+  const summaryRaw =
+    typeof (item as any).summary === 'string'
+      ? (item as any).summary
+      : typeof (item as any).title === 'string'
+        ? (item as any).title
+        : '';
+  const summary = typeof summaryRaw === 'string' ? summaryRaw.trim() : '';
+  const normalized: GuestTrackerItem = (() => {
+    if (item && typeof (item as any).identifier === 'string' && typeof (item as any).title === 'string') {
+      return item as GuestTrackerItem;
+    }
+    const description = typeof (item as any).description === 'string' ? (item as any).description : '';
+    const comments = Array.isArray((item as any).comments) ? (item as any).comments : [];
+    return {
+      provider: ((item as any).provider as string) ?? 'ext-jira-tracker',
+      id: ((item as any).id as string) ?? key,
+      identifier: key,
+      title: summary,
+      url,
+      state: (item as any).state ?? null,
+      priority: (item as any).priority ?? null,
+      container: (item as any).container ?? null,
+      description,
+      comments,
+      updatedAt: (item as any).updatedAt ?? null,
+    } as unknown as GuestTrackerItem;
+  })();
+  let summarize = '';
+  try {
+    summarize = summarizeForChat(normalized);
+  } catch {
+    // fallback inline truncate if summarizeForChat fails
+    const descRaw = typeof normalized.description === 'string' ? normalized.description.trim() : '';
+    const desc = descRaw.length > DESC_PRE_CAP ? `${descRaw.slice(0, DESC_PRE_CAP)}\n… (truncated)` : descRaw;
+    const cmts = (normalized.comments ?? []).slice(-3).map((c: any) => {
+      const author = c?.author?.name?.trim() || 'Unknown';
+      const body = typeof c?.body === 'string' ? c.body : '';
+      const clipped = body.length > COMMENT_PRE_CAP ? `${body.slice(0, COMMENT_PRE_CAP)}\n… (truncated)` : body;
+      return `**${author}**: ${clipped}`;
+    }).join('\n\n');
+    const parts = [`**${key} · ${normalized.title ?? ''}**`];
+    if (desc) parts.push(desc);
+    if (cmts) parts.push(cmts);
+    summarize = parts.join('\n\n');
+    if (summarize.length >= 1_000_000) summarize = `${summarize.slice(0, TOTAL_CAP)}\n\n… (truncated to host cap)`;
+  }
+  // summary prefix + summarize; if summary empty, just summarize (still contains key via header)
+  let out = summary ? `${summary}\n\n${summarize}` : summarize;
+  // Cap total at 2MB for host
+  if (out.length > 2_000_000) out = out.slice(0, 2_000_000);
+  return out;
+};
+
 export type PaletteItem = { id: string; label: string; action: string };
 
 /** One entry per detail action + per preset, with exact button labels. No new strings. */

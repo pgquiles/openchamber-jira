@@ -56,6 +56,8 @@
       <a href="#permissions">Permissions and scopes</a>
       <a href="#sso">SSO and organization policy</a>
       <a href="#using">Where Jira appears</a>
+      <a href="#explain" class="sub">Explain Q&A</a>
+      <a href="#commit" class="sub">Commit/PR message</a>
       <a href="#on-the-phone">On the phone</a>
       <a href="#find-link" class="sub">Find and link an issue</a>
       <a href="#read">Read an issue</a>
@@ -275,6 +277,23 @@ Issue: ENG-123 https://acme.atlassian.net/browse/ENG-123</code></pre>
           </tbody>
         </table>
         <p>No <code>host.registerPalette</code>/<code>host.fetch</code>, no raw JQL, no <code>attachments.upload</code>; API <code>openchamber.apiVersion 1</code>, <code>tracker.wire 1</code>, <code>identifier key-number</code>, <code>urls.item ["/browse/{id}"]</code>, <code>engines.openchamber &gt;=2.12.0</code>, SDK 2.10.2.</p>
+        <h3 id="commit">Commit/PR message from issue (#95)</h3>
+        <p><strong>Copy commit message</strong> and <strong>Insert PR description</strong> in peek/detail next to Ask/Summarize (<code>oc-actions</code>, 44px target). Both are pure, no host call until click, XSS plain text, no token leak, 2MB host budget, reuse <code>summarizeForChat</code> 800k + 65k×3 → 950k cap:</p>
+        <pre><code>ENG-123: Fix crash
+
+Issue: ENG-123 https://acme.atlassian.net/browse/ENG-123</code></pre>
+        <table>
+          <thead><tr><th>Behaviour</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Copy commit</td><td><code>Copy commit message</code> in <code>oc-actions</code> → <code>formatCommitMessage(item:{key,summary,url})</code> = <code>${'{'}key{'}'}: ${'{'}summary?.trim() || '(no summary)'{'}'}\n\nIssue: ${'{'}key{'}'} ${'{'}url{'}'}</code>, pure, handles missing <code>url</code> (omit, never <code>undefined</code>), 44px target, <code>navigator.clipboard.writeText(text)</code> if available else fallback <code>host.toast({kind:'success', message:'Copied commit message', copy:{text}})</code></td></tr>
+            <tr><td>Insert PR</td><td><code>Insert PR description</code> in <code>oc-actions</code> → <code>formatPrDescription(item:{key,summary,url,description,comments})</code> = <code>summary + "\n\n" + summarizeForChat(item)</code> truncated 950k cap, pure, total ≤2MB slice if &gt;2_000_000; <code>host.compose({text: prText, mode:'append'})</code> if <code>typeof host.compose === 'function'</code> else fallback chip <code>host.attach</code> + toast <code>Copied for PR</code> with <code>copy:{text}</code></td></tr>
+            <tr><td>Fallback</td><td>Commit fallback uses <code>host.toast</code> + <code>copy:{text}</code> (reuse <code>copyBranch</code> pattern); PR fallback same as Ask button <code>f852f98</code> — chip + toast <code>Copied for PR</code> when <code>host.compose</code> missing (old host &lt;2.10) or <code>navigator.clipboard</code> missing; desktop+web (host tab vs browser fallback as <a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>)</td></tr>
+            <tr><td>Budget</td><td>2MB+ issue (long description + 100 comments) → truncated <code>summarizeForChat</code> 950k cap, <code>formatPrDescription</code> total ≤2MB slice, no token in payload (service <code>service/main.ts:54</code> pinned proxy + <code>instanceHandleCache</code>, token never leaves proxy)</td></tr>
+            <tr><td>XSS</td><td>Summary with <code>"&lt;script&gt;"</code> → <code>formatCommitMessage</code>/<code>formatPrDescription</code> preserve as plain text, never execute; commit handles empty summary → <code>(no summary)</code>, never <code>undefined</code></td></tr>
+            <tr><td>Keyboard</td><td>Single <code>document.addEventListener('keydown')</code> via <code>panel/keyboard-router.ts</code> — reuse <code>pushOverlay</code>/<code>overlayStack</code>, preserve <code>Ctrl/Cmd+Shift+O/C/S</code> + <code>altKey</code> guard, no second keydown, 44px <code>min-height/min-width</code> on buttons</td></tr>
+          </tbody>
+        </table>
+        <p>No <code>host.registerPalette</code>/<code>host.fetch</code>, no raw JQL, no <code>attachments.upload</code>; API <code>openchamber.apiVersion 1</code>, <code>tracker.wire 1</code>, <code>identifier key-number</code>, <code>urls.item ["/browse/{id}"]</code>, <code>engines.openchamber &gt;=2.12.0</code>, SDK 2.10.2. See <a href="https://github.com/pgquiles/openchamber-jira/issues/95" target="_blank" rel="noopener">#95</a>.</p>
       </section>
 
       <section id="on-the-phone">
@@ -430,6 +449,7 @@ Issue: ENG-123 https://acme.atlassian.net/browse/ENG-123</code></pre>
             <tr><td>Issue comments</td><td>The reply box posts Markdown as ADF; session comments use the same write. Session comments never post from the OpenChamber desktop app (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</td><td>—</td></tr>
             <tr><td>Dashboard</td><td>Dashboard groups (<code>assignee</code>, <code>watcher</code>, <code>reporter</code>, Recent <code>updated&gt;-7d</code>) via <code>host.tracker.list</code> + 5m cache + 60s <code>document.hidden</code> skip; collapsible per-account <code>jira:dashboard:collapsed:{account}</code> with in-memory fallback on quota. Watching <code>watcher = currentUser()</code> needs <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; when denied shows chip “watching unavailable → #81” (3 fetches, not duplicate Assigned). <code>Esc</code> does not close dashboard.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a></td></tr>
             <tr><td>Explain Q&A</td><td><strong>Ask about issue</strong> via <code>formatExplainPrompt</code> + <code>host.compose({text, mode:'append'})</code>; pure, 800k + 65k×3 → 950k cap, total ≤2MB slice, <code>typeof host.compose !== 'function'</code> → chip + toast <code>Copied for chat</code>, XSS plain text, no token leak.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/93" target="_blank" rel="noopener">#93</a></td></tr>
+            <tr><td>Commit/PR</td><td><strong>Copy commit message</strong> <code>KEY: summary + Issue: KEY url</code> (<code>(no summary)</code> fallback, never <code>undefined</code>) via <code>formatCommitMessage</code> + <code>navigator.clipboard.writeText</code> / <code>host.toast copy:{text}</code>; <strong>Insert PR description</strong> <code>summary + summarizeForChat</code> 800k+65k×3→950k cap, total ≤2MB slice via <code>formatPrDescription</code> + <code>host.compose</code> / fallback chip+toast <code>Copied for PR</code>; pure, 44px, XSS plain text, no token leak.</td><td><a href="https://github.com/pgquiles/openchamber-jira/issues/95" target="_blank" rel="noopener">#95</a></td></tr>
           </tbody>
         </table>
       </section>
