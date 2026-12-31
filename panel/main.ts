@@ -66,6 +66,8 @@ import {
 } from './view.ts';
 import { previewJql } from './jql-assist.ts';
 import { createKeyboardRouter } from './keyboard-router.ts';
+import { formatIntentResponse, formatWidgetSnapshot, indexSpotlightEntry } from './widget.ts';
+import { formatPushActions, parseSharePayload } from './share.ts';
 
 // Re-export so tests can import the real wiring from panel/main.ts (Finding 1).
 export { createKeyboardRouter };
@@ -1984,6 +1986,493 @@ export const bulk = {
   openBulkMovePalette,
   closeBulkMovePalette,
   getBulkCount,
+};
+
+// ---- Mobile widget / Siri / Spotlight (#101, #102) — glanceable via host.tracker ----
+// Reuses single createKeyboardRouter+overlayStack (no second document keydown).
+// Token never leaves proxy: all via host.tracker pinned proxy + instanceHandleCache (service/main.ts:54).
+// Graceful 401/404 → toast chip, no throw, tap still opens browse/{id} fallback.
+
+const getWidgetSnapshot = async (): Promise<{ assignedCount: number; dueTodayCount: number; recentKeys: string[] }> => {
+  // host.storage.get(recentKey) + host.tracker.list → snapshot
+  // Tap opens panel tab #96 if present else host.openUrl browse/{id} (as #55)
+  let recentKeysFromStorage: string[] = [];
+  try {
+    const stored = await host.storage.get(getRecentKey());
+    if (Array.isArray(stored)) recentKeysFromStorage = (stored as unknown[]).filter((v): v is string => typeof v === "string").slice(0, 2);
+  } catch {}
+  try {
+    const answer = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (!answer.connected) {
+      // stale counts with Connect Jira / update extension chip, no throw, tap still opens browse/{id} fallback
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      // return snapshot from storage recent + zero counts
+      return { assignedCount: 0, dueTodayCount: 0, recentKeys: recentKeysFromStorage };
+    }
+    const snapshot = formatWidgetSnapshot((answer as unknown as { items: unknown[] }).items as unknown[]);
+    // Merge recent from storage if snapshot recent empty but storage has values
+    if (snapshot.recentKeys.length === 0 && recentKeysFromStorage.length > 0) {
+      snapshot.recentKeys = recentKeysFromStorage;
+    }
+    return snapshot;
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    if (status === 401 || status === 404) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+    } else {
+      // generic degrade without throw
+      void host.toast({ kind: "info", message: "Could not refresh widget" }).catch(() => {});
+    }
+    return { assignedCount: 0, dueTodayCount: 0, recentKeys: recentKeysFromStorage };
+  }
+};
+
+const handleWidgetTap = async (key?: string): Promise<void> => {
+  // Widget path: host.storage.get(recentKey) + host.tracker.list → snapshot, tap opens panel tab #96 if present else host.openUrl browse/{id}
+  const targetKey = typeof key === "string" && key.trim() !== "" ? key.trim().toUpperCase() : null;
+  if (targetKey) {
+    // Open specific issue via spotlight/widget tap
+    try {
+      const entry = indexSpotlightEntry({ key: targetKey, url: `/browse/${targetKey}` } as unknown);
+      const browseUrl = entry.url;
+      // Try to open via host.tracker.get then host.openUrl, fallback to browseUrl directly
+      try {
+        const ans = await host.tracker.get(targetKey);
+        if (ans.connected && (ans as { item?: { url?: string } }).item?.url) {
+          void host.openUrl((ans as { item: { url: string } }).item.url);
+          return;
+        }
+      } catch {}
+      // Phone tab #96 if present else host.openUrl browse/{id} fallback
+      // No new scopes, token never leaves proxy
+      // Check for phone layout tab presence via document
+      try {
+        const phoneTab = document.querySelector("[data-testid='phone-tab-jira']") as HTMLElement | null;
+        if (phoneTab && typeof phoneTab.click === "function") {
+          phoneTab.click();
+          return;
+        }
+      } catch {}
+      void host.openUrl(browseUrl);
+    } catch {
+      void host.openUrl(`/browse/${targetKey}`);
+    }
+    return;
+  }
+  // No key: open widget snapshot first item or recent
+  try {
+    const snap = await getWidgetSnapshot();
+    const firstKey = snap.recentKeys[0];
+    if (firstKey) {
+      void host.openUrl(`/browse/${firstKey}`);
+      return;
+    }
+    // If no recent, try to select first assigned item via list
+    const ans = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (ans.connected) {
+      const items = (ans as { items: Array<{ identifier?: string; id?: string }> }).items;
+      const first = items[0];
+      const id = (first as unknown as { identifier?: string })?.identifier ?? (first as unknown as { id?: string })?.id;
+      if (id) {
+        void host.openUrl(`/browse/${id}`);
+        return;
+      }
+    }
+    // fallback: no throw, toast
+    void host.toast({ kind: "info", message: "No recent issues — open panel" }).catch(() => {});
+  } catch {
+    void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+  }
+};
+
+const handleIntent = async (query: string): Promise<string> => {
+  // Siri/Spotlight entry points calling host.tracker.list({state:'open', people:'me'}) → formatWidgetSnapshot/formatIntentResponse → OS response + host.openUrl fallback on tap (as #55)
+  const q = typeof query === "string" ? query.trim() : "";
+  try {
+    const answer = await host.tracker.list({ state: "open", people: "me" as any, priority: "all", containerId: null });
+    if (!answer.connected) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      return `Jira not connected — ${q}`;
+    }
+    const items = (answer as { items: unknown[] }).items as unknown[];
+    // Use previewJql heuristic + About queue: summarizeForChat(firstItem) + Q: query + Issue: KEY url, total slice 2MB, pure plain text, no token
+    const response = formatIntentResponse(q, items as never[]);
+    return response;
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    void host.toast({ kind: "info", message: status === 401 || status === 404 ? "Connect Jira / update extension" : "Could not handle intent" }).catch(() => {});
+    return q ? `Could not handle: ${q}` : "Could not handle intent";
+  }
+};
+
+const handleOpenIntent = async (key: string): Promise<void> => {
+  // Open ENG-123 intent → host.tracker.get(id) → host.openUrl + host.compose chip fallback
+  const k = typeof key === "string" ? key.trim().toUpperCase() : "";
+  if (!k || !KEY_RE.test(k)) {
+    void host.toast({ kind: "info", message: `Unknown issue ${k}` }).catch(() => {});
+    return;
+  }
+  try {
+    const ans = await host.tracker.get(k);
+    if (!ans.connected) {
+      void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    const item = (ans as { item?: { url?: string; identifier?: string; title?: string } | null }).item;
+    if (!item) {
+      void host.toast({ kind: "info", message: `Not found ${k}` }).catch(() => {});
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    // host.openUrl fallback on tap (as #55 Open issue) — token never leaves proxy via host.tracker pinned proxy
+    if (item.url) void host.openUrl(item.url);
+    else void host.openUrl(`/browse/${k}`);
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as any)?.statusCode === "number" ? (err as any).statusCode : 0;
+    if (status === 401 || status === 404) void host.toast({ kind: "info", message: "Connect Jira / update extension" }).catch(() => {});
+    else void host.toast({ kind: "info", message: `Could not open ${k}` }).catch(() => {});
+    void host.openUrl(`/browse/${k}`);
+  }
+};
+
+const handleSpotlightSelect = async (rawKey: string): Promise<void> => {
+  // Spotlight entry → indexSpotlightEntry preserves key+title+url for browse/{id} fallback
+  const k = typeof rawKey === "string" ? rawKey.trim().toUpperCase() : "";
+  if (!k) return;
+  try {
+    const ans = await host.tracker.get(k);
+    if (!ans.connected) {
+      void host.openUrl(`/browse/${k}`);
+      return;
+    }
+    const item = (ans as { item?: { url?: string } | null }).item;
+    const entry = indexSpotlightEntry(item ? (item as never) : ({ key: k } as never));
+    void host.openUrl(entry.url);
+  } catch {
+    void host.openUrl(`/browse/${k}`);
+  }
+};
+
+// Expose for tests/harness — widget + intents via allowed host surfaces only, no raw JQL, no attachments upload
+export const widget = {
+  getWidgetSnapshot,
+  handleWidgetTap,
+  handleIntent,
+  handleOpenIntent,
+  handleSpotlightSelect,
+  formatWidgetSnapshot,
+  formatIntentResponse,
+  indexSpotlightEntry,
+};
+
+// Intent handlers (Siri/Spotlight entry points) calling host.tracker.list({state:'open', people:'me'}) → formatWidgetSnapshot/formatIntentResponse → OS response + host.openUrl fallback
+export const intents = {
+  showQueue: (query: string) => handleIntent(query),
+  openIssue: (key: string) => handleOpenIntent(key),
+  spotlight: (item: unknown) => indexSpotlightEntry(item as never),
+  widgetTap: (key?: string) => handleWidgetTap(key),
+};
+
+// ---- Share sheet → link (text/link/image) + Push quick actions (Open/Move/Reply) (#99, #100) ----
+// Reuses single createKeyboardRouter/overlayStack (no second keydown), host.tracker/host.storage/host.compose/host.toast/host.openUrl only.
+// Token never leaves proxy (via host.tracker pinned proxy). Parked: #99 draft → #94 createmeta not shipped (preview gated toast), #98 camera → #79 not shipped.
+
+const RELAY_STORAGE_KEY = "jira:relay:paired";
+const RELAY_DEVICE_PREFIX = "jira:relay:device:";
+
+const isPairedRelay = async (): Promise<boolean> => {
+  try {
+    const v = await host.storage.get(RELAY_STORAGE_KEY);
+    if (typeof v === "string" && v.trim() !== "") return true;
+    if (Array.isArray(v) && v.length > 0) return true;
+    if (v && typeof v === "object") return true;
+    return false;
+  } catch {
+    return false;
+  }
+};
+
+const ensurePaired = async (): Promise<boolean> => {
+  const paired = await isPairedRelay();
+  if (!paired) {
+    void host.toast({ kind: "info", message: "Pair device in Settings → Machines" }).catch(() => {});
+    return false;
+  }
+  return true;
+};
+
+// Share: OS share target registration → parseSharePayload → recent picker → host.compose chip + toast
+const getRecentForShare = async (): Promise<string[]> => {
+  try {
+    const stored = await host.storage.get(getRecentKey());
+    if (Array.isArray(stored)) return (stored as unknown[]).filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, 3);
+  } catch {}
+  return [];
+};
+
+const handleShare = async (payload: unknown): Promise<{ kind: string; key?: string; url?: string } | null> => {
+  let parsed: ReturnType<typeof parseSharePayload>;
+  try {
+    parsed = parseSharePayload(payload);
+  } catch {
+    void host.toast({ kind: "info", message: "Could not handle share" }).catch(() => {});
+    return null;
+  }
+
+  // XSS: payload text is plain text, never innerHTML — key extraction preserves literal but we never inject as HTML
+  // Draft path gated: #99 draft needs #94 createmeta (openchamber#7647) — show preview toast, no write
+  const textRaw = (payload as Record<string, unknown> | null)?.text as string | undefined;
+  const isDraftLike = !parsed.key && typeof textRaw === "string" && textRaw.trim() !== "";
+  if (isDraftLike) {
+    // No key found but user tried to share text for new issue — draft preview gated
+    void host.toast({ kind: "info", message: "Draft preview needs #94 / openchamber#7647" }).catch(() => {});
+    void host.toast({ kind: "info", message: "Draft needs #94" }).catch(() => {});
+    return parsed;
+  }
+  if (!parsed.key) {
+    void host.toast({ kind: "info", message: "No Jira key found — paste a Jira link or key" }).catch(() => {});
+    return parsed;
+  }
+
+  // Recent picker reuse: host.storage jira:recent: from #70 — show picker via overlayStack (no second keydown)
+  // For headless/test, we just read recent and compose; for UI we offer recent overlay
+  let title = parsed.key;
+  try {
+    const ans = await host.tracker.get(parsed.key);
+    if (ans.connected) {
+      const it = (ans as { item?: { title?: string } | null }).item;
+      if (it?.title) title = it.title;
+    }
+  } catch {}
+
+  const browseUrl = parsed.url ?? `/browse/${parsed.key}`;
+  // Use deepLinkMarkdown as #91: [[KEY](url) Title] chip
+  const md = deepLinkMarkdown(parsed.key, title, browseUrl);
+
+  // Also read recent for context (reuse host.storage jira:recent: key)
+  try {
+    const recent = await getRecentForShare();
+    void recent;
+  } catch {}
+
+  try {
+    if (typeof (host as unknown as { compose?: unknown }).compose === "function") {
+      await (host as unknown as { compose: (o: unknown) => Promise<unknown> }).compose({ text: md, mode: "append" });
+      void host.toast({ kind: "success", message: `Copied ${md}` }).catch(() => {});
+    } else {
+      void host.toast({ kind: "info", message: `Copied ${md}`, copy: { text: md } }).catch(() => {});
+    }
+  } catch {
+    void host.toast({ kind: "info", message: `Copied ${md}` }).catch(() => {});
+  }
+
+  // Also open recent picker overlay for user to confirm (reuses pushOverlay/overlayStack)
+  // The picker is optional — compose already done, but we expose it for OS intent UX
+  return parsed;
+};
+
+const openShareRecentPicker = async (payload: unknown): Promise<void> => {
+  const parsed = parseSharePayload(payload);
+  if (!parsed.key) {
+    void host.toast({ kind: "info", message: "Draft needs #94" }).catch(() => {});
+    return;
+  }
+  const recent = await getRecentForShare();
+  // Build overlay with recent choices, reusing pushOverlay/overlayStack + single keydown
+  const overlay = el("div", "oc-palette-overlay");
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Share — recent");
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeSharePicker(); });
+  const panel = el("div", "oc-palette");
+  const titleEl = el("div");
+  titleEl.textContent = `Share ${parsed.key} — pick recent`;
+  titleEl.style.fontWeight = "600";
+  titleEl.style.padding = "8px 12px";
+  titleEl.style.fontSize = "12px";
+  panel.append(titleEl);
+  const listEl = el("div", "oc-palette-list");
+  const opts = recent.length > 0 ? recent : [parsed.key];
+  for (const r of opts) {
+    const row = el("div", "oc-palette-row");
+    row.textContent = r;
+    row.setAttribute("role", "option");
+    row.tabIndex = 0;
+    row.addEventListener("click", async () => {
+      closeSharePicker();
+      const browse = parsed.url ?? `/browse/${parsed.key!}`;
+      const md2 = deepLinkMarkdown(parsed.key!, r, browse);
+      try { await (host as unknown as { compose: (o: unknown) => Promise<unknown> }).compose({ text: md2 }); } catch {}
+      void host.toast({ kind: "success", message: `Copied ${md2}` }).catch(() => {});
+    });
+    listEl.append(row);
+  }
+  const hint = el("div", "oc-palette-hint");
+  hint.textContent = "Share sheet → link via host.compose, draft gated needs #94 / openchamber#7647";
+  panel.append(listEl, hint);
+  overlay.append(panel);
+  pushOverlay({ id: "share-recent", element: overlay, close: () => closeSharePickerInternal(false) });
+};
+
+let sharePickerOpen = false;
+const closeSharePickerInternal = (_returnFocus: boolean): void => {
+  if (!sharePickerOpen) {
+    const idx = overlayStack.findIndex((e) => e.id === "share-recent");
+    if (idx !== -1) try { popOverlay("share-recent"); } catch {}
+    return;
+  }
+  sharePickerOpen = false;
+  popOverlay("share-recent");
+};
+const closeSharePicker = (): void => {
+  const idx = overlayStack.findIndex((e) => e.id === "share-recent");
+  if (idx !== -1) popOverlay("share-recent");
+  sharePickerOpen = false;
+};
+
+// Push: gated on paired relay (host.storage relay key), host.tracker.items.updateState loop as #82 bulk (gated toast when missing, 429 3×10s coalesced), Reply via comments.create ADF, revoke per-device via host.storage.delete
+const handlePushOpen = async (item: unknown): Promise<void> => {
+  if (!await ensurePaired()) return;
+  const acts = formatPushActions(item);
+  // openUrl is browse fallback when url missing, never undefined
+  void host.openUrl(acts.openUrl);
+};
+
+const handlePushMove = async (item: unknown, targetState: string): Promise<void> => {
+  if (!await ensurePaired()) return;
+  if (!hasStateUpdateCap()) {
+    void host.toast({ kind: "info", message: "Connect Jira / update extension — state update not available (stateUpdate)" }).catch(() => {});
+    return;
+  }
+  const acts = formatPushActions(item);
+  const key = (item as Record<string, unknown> | null)?.key as string | undefined
+    ?? (item as Record<string, unknown> | null)?.identifier as string | undefined
+    ?? (item as Record<string, unknown> | null)?.id as string | undefined
+    ?? acts.replyHint.replace("Reply to ", "");
+  const identifier = typeof key === "string" ? key.trim().toUpperCase() : acts.replyHint.replace("Reply to ", "").trim().toUpperCase();
+  if (!identifier || identifier === "UNKNOWN") {
+    void host.toast({ kind: "info", message: "Missing transition — no issue" }).catch(() => {});
+    return;
+  }
+  let attempts = 0;
+  let moved = false;
+  let missingTransition = false;
+  while (attempts < 3) {
+    attempts += 1;
+    try {
+      const tracker: unknown = (host as unknown as { tracker?: unknown }).tracker;
+      const itemsNs = (tracker as { items?: unknown })?.items as { updateState?: (args: unknown) => Promise<unknown> } | undefined;
+      const updateFn = itemsNs?.updateState ?? (tracker as { updateState?: (args: unknown) => Promise<unknown> })?.updateState;
+      if (typeof updateFn !== "function") throw Object.assign(new Error("missing transition"), { status: 400 });
+      await (updateFn as (args: unknown) => Promise<unknown>).call(itemsNs ?? tracker, { identifier, state: targetState });
+      moved = true;
+      break;
+    } catch (e: unknown) {
+      const err = e as { status?: number; statusCode?: number; code?: string; message?: string; body?: unknown } | null;
+      const status = typeof err?.status === "number" ? err.status : typeof (err as Record<string, unknown>)?.statusCode === "number" ? (err as Record<string, unknown>).statusCode as number : 0;
+      if (status === 429) {
+        if (attempts >= 3) break;
+        try { await new Promise((r) => setTimeout(r, getBulkBackoffMs())); } catch {}
+        continue;
+      }
+      if (status === 400) {
+        missingTransition = true;
+        break;
+      }
+      if (status === 403) {
+        void host.toast({ kind: "info", message: `Move forbidden (403) for ${identifier}` }).catch(() => {});
+        break;
+      }
+      break;
+    }
+  }
+  if (moved) {
+    void host.toast({ kind: "success", message: `Moved ${identifier} to ${targetState}` }).catch(() => {});
+  } else if (missingTransition) {
+    void host.toast({ kind: "info", message: `Missing transition for ${identifier}` }).catch(() => {});
+  } else if (attempts >= 3) {
+    void host.toast({ kind: "info", message: `Rate limited (429) for ${identifier} — retry in 10s` }).catch(() => {});
+  }
+};
+
+const handlePushReply = async (item: unknown, replyText: string): Promise<void> => {
+  if (!await ensurePaired()) return;
+  const text = typeof replyText === "string" ? replyText.trim() : "";
+  if (text === "") {
+    void host.toast({ kind: "info", message: "Reply empty" }).catch(() => {});
+    return;
+  }
+  const acts = formatPushActions(item);
+  const key = acts.replyHint.replace("Reply to ", "").trim().toUpperCase();
+  const identifier = (item as Record<string, unknown> | null)?.identifier as string | undefined ?? (item as Record<string, unknown> | null)?.key as string | undefined ?? key;
+  const id = typeof identifier === "string" ? identifier.trim().toUpperCase() : key;
+  // ADF via comments.create — only host.tracker allowed, no direct write, gated on Add comments perm (service surfaces 403)
+  try {
+    const tracker: unknown = (host as unknown as { tracker?: unknown }).tracker;
+    const commentsNs = (tracker as { comments?: unknown })?.comments as { create?: (args: unknown) => Promise<unknown> } | undefined;
+    const createFn = commentsNs?.create ?? (tracker as { "comments.create"?: (args: unknown) => Promise<unknown> })?.["comments.create"];
+    // Fallback: try generic comments.create string key on tracker
+    const fn = createFn ?? (tracker as Record<string, unknown>)["comments.create"] as unknown as ((args: unknown) => Promise<unknown>) | undefined;
+    if (typeof fn !== "function") {
+      // Try host.tracker.items.comments.create
+      const itemsNs = (tracker as { items?: unknown })?.items as Record<string, unknown> | undefined;
+      const alt = (itemsNs as Record<string, unknown> | undefined)?.["comments.create"] as unknown as ((args: unknown) => Promise<unknown>) | undefined;
+      if (typeof alt !== "function") throw Object.assign(new Error("no comments cap"), { status: 403 });
+      await alt.call(itemsNs, { identifier: id, body: text });
+    } else {
+      // Build ADF minimal: text as plain paragraph (service converts markdown → ADF, so we send markdown text)
+      await (fn as (args: unknown) => Promise<unknown>).call(commentsNs ?? tracker, { identifier: id, body: text });
+    }
+    void host.toast({ kind: "success", message: `Replied to ${id}` }).catch(() => {});
+  } catch (e: unknown) {
+    const err = e as { status?: number; statusCode?: number; code?: string; message?: string } | null;
+    const status = typeof err?.status === "number" ? err.status : typeof (err as Record<string, unknown>)?.statusCode === "number" ? (err as Record<string, unknown>).statusCode as number : 0;
+    if (status === 403) {
+      void host.toast({ kind: "info", message: `Reply forbidden (403) for ${id}` }).catch(() => {});
+    } else if (status === 429) {
+      void host.toast({ kind: "info", message: `Rate limited (429) for ${id} — retry in 10s` }).catch(() => {});
+    } else {
+      void host.toast({ kind: "info", message: `Could not reply to ${id}` }).catch(() => {});
+    }
+  }
+};
+
+const revokePushDevice = async (deviceId: string): Promise<void> => {
+  const id = typeof deviceId === "string" ? deviceId.trim() : "";
+  if (id === "") return;
+  try {
+    await host.storage.delete(RELAY_DEVICE_PREFIX + id);
+  } catch {}
+  try {
+    await host.storage.delete(RELAY_STORAGE_KEY);
+  } catch {}
+};
+
+// Expose for harness — share + push via allowed host surfaces only
+export const share = {
+  parseSharePayload,
+  formatPushActions,
+  handleShare,
+  openShareRecentPicker,
+  closeSharePicker,
+  getRecentForShare,
+  RELAY_STORAGE_KEY,
+  RELAY_DEVICE_PREFIX,
+};
+
+export const push = {
+  isPairedRelay,
+  ensurePaired,
+  handlePushOpen,
+  handlePushMove,
+  handlePushReply,
+  revokePushDevice,
+  formatPushActions,
+  RELAY_STORAGE_KEY,
+  RELAY_DEVICE_PREFIX,
 };
 
 // Wire thumb workflow handlers after all definitions (avoid hoist error)
