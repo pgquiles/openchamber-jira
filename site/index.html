@@ -80,10 +80,14 @@
 
   <div class="shell">
     <div class="facts">
-      <div class="fact"><b>Jira Cloud only</b><span>Server and Data Center are refused</span></div>
+      <div class="fact"><b>Jira Cloud only</b><span>Server and Data Center are refused — <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">see the Data Center counterpart</a></span></div>
       <div class="fact"><b>Basic auth</b><span>Account email + API token</span></div>
       <div class="fact"><b>Writes on demand</b><span>State changes and comments</span></div>
       <div class="fact"><b>MIT licensed</b><span>Built on the public SDK</span></div>
+    </div>
+    <div class="note-box" style="margin-top:14px">
+      <span class="label">Using Jira Data Center or Server?</span>
+      <p>This extension is Jira Cloud only (REST API v3 + ADF). For self-hosted Jira, use the separate counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener"><strong>whjvenyl/openchamber-jira-dc</strong></a> — REST API v2, wiki markup, same OpenChamber model (rail panel, board, picker, detail) — which refuses Jira Cloud, just as this extension refuses Server/Data Center. No shared code or coupling — just a discoverability link. The counterpart already points Cloud users here.</p>
     </div>
   </div>
 
@@ -439,7 +443,7 @@
             <li class="yes"><span class="mark">✓</span><span><b>Scoped tokens</b> — grant <code>read:jira-work</code>, <code>write:jira-work</code>, and <code>read:jira-user</code>. Classic tokens work too.</span></li>
             <li class="warn"><span class="mark">!</span><span><b>Expiry caps and revocation</b> — reconnect with a fresh token when Jira starts answering 401.</span></li>
             <li class="no"><span class="mark">✕</span><span><b>User API tokens blocked</b> — needs a policy exception, a service account, or OAuth (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</span></li>
-            <li class="no"><span class="mark">✕</span><span><b>Jira Server or Data Center</b> — Cloud only. The extension checks <code>serverInfo</code> and refuses anything else.</span></li>
+            <li class="no"><span class="mark">✕</span><span><b>Jira Server or Data Center</b> — Cloud only. The extension checks <code>serverInfo</code> and refuses anything else — see the counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> for self-hosted Jira (REST API v2, wiki markup).</span></li>
           </ul>
         </div>
       </div>
@@ -469,7 +473,7 @@
         </div>
       </div>
       <div class="limits">
-        <div class="limit"><span class="lbl">Cloud only</span><p>Jira Server and Data Center answer <code>serverInfo</code> with a different deployment type and are refused.</p></div>
+        <div class="limit"><span class="lbl">Cloud only</span><p>Jira Server and Data Center answer <code>serverInfo</code> with a different deployment type and are refused — see the counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> (REST API v2, wiki markup) for self-hosted Jira.</p></div>
         <div class="limit"><span class="lbl">No authoring</span><p>It cannot create, edit, or delete issues. That needs the tracker contract to grow first (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</p></div>
         <div class="limit"><span class="lbl">Transition screens</span><p>A workflow step that demands resolution or custom fields cannot be completed here. Jira's error names the missing fields, and the issue header opens Jira to finish the step.</p></div>
         <div class="limit"><span class="lbl">Strictly bounded retries</span><p>Reads honour <code>Retry-After</code> for up to three attempts and ten seconds. Writes are never retried, so a comment or transition is not duplicated; a rate limit past that budget is reported with its reset time.</p></div>
