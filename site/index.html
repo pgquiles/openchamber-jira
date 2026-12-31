@@ -73,21 +73,17 @@
             <span class="zoom-hint" aria-hidden="true">&#10530;</span>
           </button>
         </div>
-        <div class="hero-caption"><span class="dot"></span> The Jira picker in OpenChamber · captured on a Jira Cloud test site</div>
+        <div class="hero-caption"><span class="dot"></span> The Jira picker in OpenChamber · staged mockup</div>
       </div>
     </div>
   </section>
 
   <div class="shell">
     <div class="facts">
-      <div class="fact"><b>Jira Cloud only</b><span>Server and Data Center are refused — <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">see the Data Center counterpart</a></span></div>
+      <div class="fact"><b>Jira Cloud only</b><span>Server and Data Center are refused</span></div>
       <div class="fact"><b>Basic auth</b><span>Account email + API token</span></div>
       <div class="fact"><b>Writes on demand</b><span>State changes and comments</span></div>
       <div class="fact"><b>MIT licensed</b><span>Built on the public SDK</span></div>
-    </div>
-    <div class="note-box" style="margin-top:14px">
-      <span class="label">Using Jira Data Center or Server?</span>
-      <p>This extension is Jira Cloud only (REST API v3 + ADF). For self-hosted Jira, use the separate counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener"><strong>whjvenyl/openchamber-jira-dc</strong></a> — REST API v2, wiki markup, same OpenChamber model (rail panel, board, picker, detail) — which refuses Jira Cloud, just as this extension refuses Server/Data Center. No shared code or coupling — just a discoverability link. The counterpart already points Cloud users here.</p>
     </div>
   </div>
 
@@ -121,129 +117,54 @@
       <div class="section-head">
         <div>
           <span class="eyebrow">What it does</span>
-          <h2>Twenty-three ways it removes<br>the <em>tab switch.</em></h2>
+          <h2>Eight ways it removes<br>the <em>tab switch.</em></h2>
         </div>
         <div class="intro">
           <p>The extension plugs into OpenChamber's tracker contract and ships its own rail panel. Jira issues turn up beside the chat, on the board's <strong>Jira</strong> tab, in the composer picker, in linked sessions, in live states, and in the account card — with Jira remaining the source of truth.</p>
         </div>
       </div>
-      <div class="features">
+            <div class="features">
         <article class="feature">
           <span class="num">01</span>
           <h3>Your plate, beside the chat</h3>
-          <p>The Jira rail panel lists the issues assigned to you, most recently updated first, with people, state and search filters. A peek, a chat link, or Jira itself — one click each.</p>
+          <p>The Jira rail panel lists issues assigned to you, most recently updated first, with people, state and search filters. Peek, link to chat, or open in Jira — one click each.</p>
         </article>
         <article class="feature">
           <span class="num">02</span>
           <h3>Find it without JQL</h3>
-          <p>Search by key or summary and filter by people and state. The filters become JQL; you never write it.</p>
+          <p>Search by key or summary and filter by people and state. The filters become JQL for you; you don't write it.</p>
         </article>
         <article class="feature">
           <span class="num">03</span>
           <h3>Your board, your sprint</h3>
-          <p>Scope the list to a Jira Software board or its active sprint, alongside projects. A board scopes by its own filter, a sprint by its id — both stable across renames.</p>
+          <p>Scope the list to a Jira Software board or its active sprint, alongside projects. Boards use their saved filter, sprints use their id.</p>
         </article>
         <article class="feature">
           <span class="num">04</span>
           <h3>Saved filters as scopes</h3>
-          <p>Your Jira saved filters appear in the picker under their own group, with the fixed filters on top. The filter's JQL stays in Jira, evaluated under your permissions.</p>
+          <p>Your Jira saved filters appear in their own group in the picker, with the fixed filters on top. The JQL stays in Jira.</p>
         </article>
         <article class="feature">
           <span class="num">05</span>
-          <h3>Move the state, not the tab</h3>
-          <p>Transitions come from the issue's own workflow. The extension picks the transition whose destination matches the state you chose, and reports Jira's refusal when there isn't one.</p>
+          <h3>Move the state</h3>
+          <p>Change state from the issue detail. The extension offers the transitions from the issue's own workflow and shows Jira's message when it can't.</p>
         </article>
         <article class="feature">
           <span class="num">06</span>
           <h3>Comments, both ways</h3>
-          <p>The reply box on the issue detail posts your Markdown as real Atlassian Document Format; session comments use the same write, with the session link kept as a link.</p>
+          <p>Read up to 100 comments and reply from the detail. Your Markdown posts as Jira's format, with the session link kept when needed.</p>
         </article>
         <article class="feature">
           <span class="num">07</span>
-          <h3>Read the issue, not a stub</h3>
-          <p>Description, assignee, priority, labels, sprint, story points, due date, components, fix version, parent, subtasks, epic children, and comments — same rows in the list and the detail.</p>
+          <h3>Read the whole issue</h3>
+          <p>Description, assignee, priority, labels, sprint points, due date, components, fix version, parent, subtasks and comments — same in list and detail.</p>
         </article>
         <article class="feature">
           <span class="num">08</span>
-          <h3>Every account, every site</h3>
-          <p>Connect several accounts, on one Jira site or several. Each keeps its own projects, filters and links; a pasted link always opens the site it came from.</p>
+          <h3>Every account, on every device</h3>
+          <p>Several accounts on one or several Jira sites, plus phone layout, dashboard groups, bulk move, attachments, and quick helpers — all beside the chat.</p>
         </article>
-        <article class="feature">
-          <span class="num">09</span>
-          <h3>A card that speaks up</h3>
-          <p>A write Jira refuses for permission — a missing scope, a policy, a lost role — marks the account card <strong>needs attention</strong> with Jira's own reason, until a connect or a write succeeds again.</p>
-        </article>
-        <article class="feature">
-          <span class="num">10</span>
-          <h3>Paste a key, stay in flow</h3>
-          <p>Paste <code>PROJ-123</code> in chat or search — it chips to a preview, hover shows the issue, and the branch hint <code>feature/OPS-123-…</code> copies with <span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">C</span>. Shortcuts: <span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">O</span> opens the issue, Arrow nav + / palette, Esc/Tab trap (axe), Ctrl/Cmd+Shift+O/C/S preserved.</p>
-        </article>
-        <article class="feature">
-          <span class="num">11</span>
-          <h3>From words to JQL, then to chat</h3>
-          <p>Type <em>my open bugs in ENG this sprint</em> — preview shows <code>assignee = currentUser() AND …</code> with Apply; <strong>Summarize to chat</strong> drops the issue (description + 3 newest comments) into the composer in one click.</p>
-        </article>
-        <article class="feature">
-          <span class="num">12</span>
-          <h3>Inbox — Recent / Assigned</h3>
-          <p>Inbox tabs in the rail panel: <strong>Recent</strong> (assigned or reported, sorted by updated) and <strong>Assigned</strong> (<code>assignee = currentUser()</code>). Local-first via <code>host.storage</code> badge (<code>jira:inbox:read:${'{'}account{'}'}</code>) and 5 m per-site cache, coalesced polling (60 s, skips when hidden). Watcher/mentions need <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>.</p>
-        </article>
-        <article class="feature">
-          <span class="num">13</span>
-          <h3>Attachments — thumb + lightbox</h3>
-          <p>Attachments render as proxied thumbs + lightbox for images (non-image: mime/size + <strong>Open in Jira</strong>). Thumbs are fetched via the pinned outbound proxy (<code>service/main.ts:54</code>) and shown as blob URLs; 401/404 shows link + mime/size, not a broken image. Upload stays <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a>.</p>
-        </article>
-        <article class="feature">
-          <span class="num">14</span>
-          <h3>Phone tab + one-handed triage</h3>
-          <p>Phone tab with stack, 44px, swipe, pull, bottom-sheet, offline + calendar. The Jira tab appears on the phone when the host has the phone panel flag. Swipe-right: state picker preview (gated), swipe-left: assign-to-me preview, pull-to-refresh (60s dedup, hidden skip, 429 coalesce), bottom-sheet peek via overlayStack, + New issue offline queue (50-cap, quota fallback, Sync with 400 field+id) + Add to Calendar (all-day YYYYMMDD). <a href="docs.html#on-the-phone">On the phone →</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> · <a href="https://github.com/pgquiles/openchamber-jira/issues/103" target="_blank" rel="noopener">#103</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">15</span>
-          <h3>Dashboard — My Work</h3>
-          <p>Dashboard groups at the top of the rail panel: <strong>Assigned to me</strong> (<code>assignee = currentUser()</code>), <strong>Watching</strong> (<code>watcher = currentUser()</code>), <strong>Reported by me</strong> (<code>reporter = currentUser()</code>), <strong>Recent</strong> (<code>(assignee OR reporter) AND updated&gt;-7d</code>). Each group shows count badge + first 3 keys with state/priority + “View all” applying that filter to the main list. Collapsible per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:${'{'}account{'}'}</code> (quota → in-memory fallback). Reuses 5m <code>inboxCache</code> + 60s <code>document.hidden</code> coalesce; Watching <code>watcher</code> 400 → chip “watching unavailable → <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81</a>” with 3 fetches, not duplicate Assigned. Esc does not close dashboard (only detail/palette). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">16</span>
-          <h3>Deep links — paste unfurl</h3>
-          <p>Paste a Jira URL (<code>/browse/KEY</code> or <code>?selectedIssue=KEY</code>) — validates pinned host (<code>*.atlassian.net</code> + custom), strips extra query, extracts <code>key-number</code> via <code>isJiraKey</code>, fetches title via <code>host.tracker.get</code> with 5m <code>linkCache</code>, copies <code>[[KEY](url) Title]</code> with <code>deepLinkMarkdown</code> and toasts <code>Copied [[KEY](url) Title]</code>. 401/404 degrades to plain link (no error toast). Detail + palette offer <strong>Copy link</strong>. <a href="https://github.com/pgquiles/openchamber-jira/issues/91" target="_blank" rel="noopener">#91</a> · <a href="docs.html#links">Links →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">17</span>
-          <h3>Bulk triage — checkbox bar (state-only)</h3>
-          <p>Checkbox per row (44px target, <code>Shift+click</code> range + <code>Ctrl/Cmd+click</code> toggle, <code>lastClickedIndex</code>), bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via existing palette <code>pushOverlay</code>/<code>overlayStack</code> (no second keydown), loops <code>host.tracker.items.updateState</code> per <code>identifier</code> gated by <code>stateUpdate</code> capability (toast <code>Connect Jira / update extension</code> when missing), 429 3×10s per-item retry with coalesced toast <code>Moved 4/5 — 1 missing transition</code>. <code>Esc</code> clears selection via <code>keyboard-router</code>, filter change clears bar (no stale write). Hide Assign/label entirely. <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82</a> · <a href="docs.html#bulk">Bulk →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">18</span>
-          <h3>Explain Q&A — ask about issue in chat</h3>
-          <p><strong>Ask about issue</strong> in peek/detail next to Summarize: builds <code>About KEY: summarizeForChat</code> (description 800k + 3 newest comments 65k each, 950k cap) + <code>Q: question</code> + <code>Issue: KEY url</code> via pure <code>formatExplainPrompt(item, question)</code> (plain text, no token leak, 2MB host cap slice), inserts via <code>host.compose({text, mode:'append'})</code> with cite key, fallback to chip + toast <code>Copied for chat</code> when <code>typeof host.compose !== 'function'</code> (old host &lt;2.10). XSS safe — preserves <code>&lt;script&gt;</code> as text, never executes. Single <code>createKeyboardRouter</code>, no second keydown, preserves <code>Ctrl/Cmd+Shift+O/C/S</code> + <code>altKey</code> guard. <a href="https://github.com/pgquiles/openchamber-jira/issues/93" target="_blank" rel="noopener">#93</a> · <a href="docs.html#explain">Explain →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">19</span>
-          <h3>Commit/PR message from issue</h3>
-          <p><strong>Copy commit message</strong> <code>KEY: summary</code> + <code>Issue: KEY url</code> (<code>(no summary)</code> when empty, never <code>undefined</code>) via <code>navigator.clipboard.writeText</code> + <code>host.toast({copy:{text}})</code> fallback, toast “Copied commit message”; <strong>Insert PR description</strong> <code>summary + summarizeForChat</code> (desc 800k + 3×65k → 950k cap, total ≤2MB slice) via <code>host.compose({text, mode:'append'})</code> + chip + toast “Copied for PR” when <code>host.compose</code> missing. Pure <code>formatCommitMessage(item)</code>/<code>formatPrDescription(item)</code>, XSS plain text, 44px target in <code>oc-actions</code>, no <code>host.fetch</code>, no token leak. <a href="https://github.com/pgquiles/openchamber-jira/issues/95" target="_blank" rel="noopener">#95</a> · <a href="docs.html#commit">Commit/PR →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">20</span>
-          <h3>Home widget — My Work at a glance</h3>
-          <p>Widget / Live Activity shows <code>assignedCount</code> + <code>dueTodayCount</code> (local <code>YYYY-MM-DD</code> via <code>fields.dueDate === today</code>) + first 2 <code>recentKeys</code> from <code>host.tracker.list({state:'open', people:'me'})</code> + <code>host.storage.get('jira:recent:${'{'}account{'}'}')</code>. Pure <code>formatWidgetSnapshot(items)</code>, no host call in helper, XSS preserved as text, 2 MB cap not needed; widget tap opens panel tab <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> if present else <code>host.openUrl('/browse/{id}')</code> fallback. 401/404 → toast <code>Connect Jira / update extension</code> chip, no throw, stale counts without token leak (service <code>service/main.ts:54</code> pinned proxy). <a href="https://github.com/pgquiles/openchamber-jira/issues/101" target="_blank" rel="noopener">#101</a> · <a href="docs.html#on-the-phone">On the phone →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">21</span>
-          <h3>Siri, Shortcuts + Spotlight — ask Jira</h3>
-          <p><strong>Siri / App Shortcuts</strong> <code>Show my Jira queue</code> + <code>Open ENG-123</code>: pure <code>formatIntentResponse(query, items)</code> = <code>previewJql</code> heuristic + <code>About queue: summarizeForChat(firstItem)</code> + <code>Q: query</code> + <code>Issue: KEY url</code>, slice to 2 MB, plain text, never <code>Bearer/token</code>, XSS <code>&lt;script&gt;</code> literal via single <code>createKeyboardRouter</code>/<code>overlayStack</code>. <strong>Spotlight</strong> indexes via <code>indexSpotlightEntry(item) → {key, title: summary||key, url: browse/{id} fallback}</code>, tap → <code>host.openUrl</code> fallback. <a href="https://github.com/pgquiles/openchamber-jira/issues/102" target="_blank" rel="noopener">#102</a> · <a href="docs.html#on-the-phone">On the phone →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">22</span>
-          <h3>Share sheet → link (text/link/image)</h3>
-          <p>System share sheet (text, link, image) → <code>parseSharePayload({text,url,image})</code> scans <code>url+text</code> for <code>isJiraKey [A-Z][A-Z0-9_]+-\d+</code> (same as <code>panel/view.ts</code>), prefers <code>url</code> key over text, normalizes <code>url</code> to <code>/browse/{id}</code> fallback when host missing. Recent picker reuses <code>host.storage jira:recent:{account}</code> from <a href="https://github.com/pgquiles/openchamber-jira/issues/70" target="_blank" rel="noopener">#70</a> via <code>pushOverlay</code>/<code>overlayStack</code> (single <code>createKeyboardRouter</code>), <code>host.compose({text: `[[KEY](url) Title]`})</code> chip as <a href="https://github.com/pgquiles/openchamber-jira/issues/91" target="_blank" rel="noopener">#91 deepLinkMarkdown</a> + toast, XSS plain text never <code>innerHTML</code>. Draft path gated — no write without <a href="https://github.com/pgquiles/openchamber-jira/issues/94" target="_blank" rel="noopener">#94 createmeta</a> (<a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>) → toast “Draft needs #94 / Draft preview needs #94”. <a href="https://github.com/pgquiles/openchamber-jira/issues/99" target="_blank" rel="noopener">#99</a> · <a href="docs.html#on-the-phone">On the phone →</a></p>
-        </article>
-        <article class="feature">
-          <span class="num">23</span>
-          <h3>Push quick actions — Open / Move / Reply</h3>
-          <p>Push with quick actions <strong>Open</strong> / <strong>Move</strong> / <strong>Reply</strong> gated on paired relay — check <code>host.storage jira:relay:paired</code> (disabled if missing → toast “Pair device in Settings → Machines”), <code>host.tracker.items.updateState</code> loop as <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82 bulk</a> (gated toast when missing <code>stateUpdate</code>, 429 3×10s coalesced, one toast “Moved 4/5 — 1 missing transition”), Reply posts <code>comments.create</code> ADF (403/429 surfaced via toast), revoke per-device via <code>host.storage.delete</code> no throw. Single <code>createKeyboardRouter</code>/<code>overlayStack</code>, preserves <code>Ctrl/Cmd+Shift+O/C/S</code> + <code>altKey</code> guard, no <code>host.registerPalette</code> / raw JQL / <code>attachments.upload</code>. <a href="https://github.com/pgquiles/openchamber-jira/issues/100" target="_blank" rel="noopener">#100</a> · <a href="docs.html#on-the-phone">On the phone →</a></p>
-        </article>
-      </div>
+      </div></div>
     </div>
   </section>
 
@@ -255,7 +176,7 @@
           <h2>Every surface,<br>one <em>thread.</em></h2>
         </div>
         <div class="intro">
-          <p>Eleven captures from a live run against a Jira Cloud test site <code>pgquiles.atlassian.net</code> (project <code>OCT</code>, board 4, 8 issues) via headless Chrome CDP <code>1440×900@2×</code> — the rail panel and its peek, the board and its scopes, the composer picker in both states, the issue detail and the account card, plus My Work dashboard, bulk checkbox bar, Explain + Commit/PR helpers and the phone panel (<code>390×844@2×</code>) — with callouts for paste-key autocomplete/hover, branch hint <code>feature/OCT-1-…</code> + Copy, NL→JQL preview with Apply, Summarize to chat, quick-filter presets + recent, Start work (<span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span>), dashboard + bulk + Ask + Commit/PR + phone responsive. Click any capture to see it full size.</p>
+          <p>Screenshots from OpenChamber — rail panel and peek, board with scopes, composer picker, issue detail, account card, dashboard, bulk actions and phone layout. These are staged mockups based on real Jira data. Click any image to enlarge.</p>
         </div>
       </div>
       <div class="shots">
@@ -268,7 +189,7 @@
           </div>
           <figcaption>
             <span class="cap-num">01</span>
-            <span class="cap-body"><b>Your plate, beside the chat</b>The Jira icon in the rail lists your issues with people and state filters. Select one to peek at its rows — no tab switch, with pasted-key chips, hover preview, branch hint + Copy, NL→JQL preview, Summarize to chat, quick filters and Start work.</span>
+            <span class="cap-body"><b>Your plate, beside the chat</b>Your issues beside the chat. People and state filters, peek at rows, link or open.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -280,7 +201,7 @@
           </div>
           <figcaption>
             <span class="cap-num">02</span>
-            <span class="cap-body"><b>Start on the board you already use</b>The Jira tab, scoped to the OCT board. The detail beside the list shows the sprint row and the reply box.</span>
+            <span class="cap-body"><b>Start on the board you already use</b>The board's Jira tab, with detail beside the list.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -292,7 +213,7 @@
           </div>
           <figcaption>
             <span class="cap-num">03</span>
-            <span class="cap-body"><b>Your project, your board</b>One scope menu: groups, the OpenChamber Tracker project, and the OCT board — a board scopes by its own saved filter in Jira.</span>
+            <span class="cap-body"><b>Your project, your board</b>One menu for projects, boards and sprints.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -304,7 +225,7 @@
           </div>
           <figcaption>
             <span class="cap-num">04</span>
-            <span class="cap-body"><b>Link an issue from the composer</b>Search or paste a key or link; the preview on the right is read-only — linking never writes to Jira.</span>
+            <span class="cap-body"><b>Link an issue from the composer</b>Search or paste a key to link — the preview is read-only.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -316,7 +237,7 @@
           </div>
           <figcaption>
             <span class="cap-num">05</span>
-            <span class="cap-body"><b>Saved filters on top</b>Your Jira saved filters lead the menu, with status and people filters beneath — the filter's JQL stays in Jira.</span>
+            <span class="cap-body"><b>Saved filters on top</b>Saved filters on top, with status and people below.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -328,7 +249,7 @@
           </div>
           <figcaption>
             <span class="cap-num">06</span>
-            <span class="cap-body"><b>Read it all in one panel</b>Due date, components, fix version, sub-issues and comments — the same rows the board list carries.</span>
+            <span class="cap-body"><b>Read it all in one panel</b>Due date, components, fix version, sub-issues and comments.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -340,7 +261,7 @@
           </div>
           <figcaption>
             <span class="cap-num">07</span>
-            <span class="cap-body"><b>Connect once, choose what syncs</b>The token stays in OpenChamber. Project mapping and session comments are opt-in, and Add account stays one click away.</span>
+            <span class="cap-body"><b>Connect once, choose what syncs</b>Connection, project mapping and session comments — with Add account nearby.</span>
           </figcaption>
         </figure>
         <figure class="shot-card wide">
@@ -352,7 +273,7 @@
           </div>
           <figcaption>
             <span class="cap-num">08</span>
-            <span class="cap-body"><b>My Work, at a glance</b>Dashboard groups — Assigned / Watching / Reported / Recent — with badge counts, View all links and collapsed state in <code>host.storage</code> <code>jira:dashboard:collapsed</code>; Watching 400 shows “watching unavailable → #81”.</span>
+            <span class="cap-body"><b>My Work, at a glance</b>My Work dashboard — Assigned, Watching, Reported and Recent with counts.</span>
           </figcaption>
         </figure>
         <figure class="shot-card wide">
@@ -364,7 +285,7 @@
           </div>
           <figcaption>
             <span class="cap-num">09</span>
-            <span class="cap-body"><b>Bulk triage — check, then Move</b>Checkbox per row (44 px targets) with Shift-range, bottom Move bar via <code>overlayStack</code> palette, Esc clears, 429 <code>3×10 s</code> coalesced toast <code>Moved 4/5</code>.</span>
+            <span class="cap-body"><b>Bulk triage — check, then Move</b>Bulk triage — check rows, move together.</span>
           </figcaption>
         </figure>
         <figure class="shot-card wide">
@@ -376,7 +297,7 @@
           </div>
           <figcaption>
             <span class="cap-num">10</span>
-            <span class="cap-body"><b>Ask + Commit/PR in the peek</b>Explain Q&A asks via <code>host.compose</code> with <code>summarizeForChat</code> 950 k → 2 MB slice, plus <code>Copy commit message</code> and <code>Insert PR description</code> with clipboard + toast fallback, no token.</span>
+            <span class="cap-body"><b>Ask + Commit/PR in the peek</b>Issue helpers — ask about it, plus copy commit and draft PR text.</span>
           </figcaption>
         </figure>
         <figure class="shot-card">
@@ -388,7 +309,7 @@
           </div>
           <figcaption>
             <span class="cap-num">11</span>
-            <span class="cap-body"><b>On the phone — swipe and sheet</b>Responsive <code>panel.mobile: true</code> at <code>390×844@2×</code>: filters stacked, swipe-right status preview (no write), 44 px targets, pull-to-refresh, offline <code>+ New</code> FAB (50-cap) and <code>Add to Calendar</code> — see <a href="docs.html#on-the-phone">docs</a>.</span>
+            <span class="cap-body"><b>On the phone — swipe and sheet</b>Phone layout — stacked filters, swipe actions and offline add.</span>
           </figcaption>
         </figure>
       </div>
@@ -443,7 +364,7 @@
             <li class="yes"><span class="mark">✓</span><span><b>Scoped tokens</b> — grant <code>read:jira-work</code>, <code>write:jira-work</code>, and <code>read:jira-user</code>. Classic tokens work too.</span></li>
             <li class="warn"><span class="mark">!</span><span><b>Expiry caps and revocation</b> — reconnect with a fresh token when Jira starts answering 401.</span></li>
             <li class="no"><span class="mark">✕</span><span><b>User API tokens blocked</b> — needs a policy exception, a service account, or OAuth (<a href="https://github.com/pgquiles/openchamber-jira/issues/1" target="_blank" rel="noopener">#1</a>).</span></li>
-            <li class="no"><span class="mark">✕</span><span><b>Jira Server or Data Center</b> — Cloud only. The extension checks <code>serverInfo</code> and refuses anything else — see the counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> for self-hosted Jira (REST API v2, wiki markup).</span></li>
+            <li class="no"><span class="mark">✕</span><span><b>Jira Server or Data Center</b> — Cloud only. The extension checks <code>serverInfo</code> and refuses anything else.</span></li>
           </ul>
         </div>
       </div>
@@ -472,31 +393,12 @@
           <p>These are deliberate limits, not surprises. Each one has a reason, and where work remains it links to the issue that tracks it. The documentation says the same thing the code does.</p>
         </div>
       </div>
-      <div class="limits">
-        <div class="limit"><span class="lbl">Cloud only</span><p>Jira Server and Data Center answer <code>serverInfo</code> with a different deployment type and are refused — see the counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> (REST API v2, wiki markup) for self-hosted Jira.</p></div>
-        <div class="limit"><span class="lbl">No authoring</span><p>It cannot create, edit, or delete issues. That needs the tracker contract to grow first (<a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</p></div>
-        <div class="limit"><span class="lbl">Transition screens</span><p>A workflow step that demands resolution or custom fields cannot be completed here. Jira's error names the missing fields, and the issue header opens Jira to finish the step.</p></div>
-        <div class="limit"><span class="lbl">Strictly bounded retries</span><p>Reads honour <code>Retry-After</code> for up to three attempts and ten seconds. Writes are never retried, so a comment or transition is not duplicated; a rate limit past that budget is reported with its reset time.</p></div>
-        <div class="limit"><span class="lbl">Attachments</span><p>Inline thumb + lightbox via proxy, Open in Jira fallback; upload needs <a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79 attachments cap</a>. Media that is not an attachment opens only in Jira. Thumbs are proxied + blob URLs; 401/404 shows mime/size + link, not a broken image.</p></div>
-        <div class="limit"><span class="lbl">Several sites at once</span><p>Several accounts are supported and switchable, on one Jira site or several: OpenChamber keeps the site with each account, and “Add account” asks for the new site (<a href="https://github.com/openchamber/openchamber/issues/7653" target="_blank" rel="noopener">openchamber#7653</a>). Verified live on OpenChamber 2.10.2 in the 0.3.4 run (<a href="https://github.com/pgquiles/openchamber-jira/issues/9" target="_blank" rel="noopener">#9</a>).</p></div>
-        <div class="limit"><span class="lbl">Comment budget</span><p>Up to 100 comments are read; if the newest still exceed the response budget, the oldest are dropped.</p></div>
-        <div class="limit"><span class="lbl">Saved filters, curated filters</span><p>The account's Jira saved filters appear in the picker's filter menu as a scope; the fixed state, people and priority filters apply on top. No raw JQL — save it in Jira and pick it here.</p></div>
-        <div class="limit"><span class="lbl">Session comments on desktop</span><p>Before OpenChamber 2.12.0 the desktop app could not post session comments (its session origin is local and the host refuses it — <a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>, fixed in 2.12.0). A hosted web app on a public origin is unaffected.</p></div>
-        <div class="limit"><span class="lbl">Open issue from the rail panel</span><p>The rail panel shows the issue and links it into the chat; <strong>Open issue</strong> opens the host's detail tab beside the chat on desktop and web (<a href="https://github.com/pgquiles/openchamber-jira/issues/55" target="_blank" rel="noopener">#55</a>, upstream <a href="https://github.com/openchamber/openchamber/issues/8966" target="_blank" rel="noopener">openchamber#8966</a>). Mini Chat, VS Code and mobile fall back to the browser.</p></div>
-        <div class="limit"><span class="lbl">Mobile</span><p>Phone tab requires host ≥2.10.0 with phone panel flag, else browser fallback — see <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> and <a href="docs.html#on-the-phone">On the phone</a>.</p></div>
-        <div class="limit"><span class="lbl">Dashboard Watching</span><p>Dashboard <strong>Watching</strong> uses <code>watcher = currentUser()</code> — site denies without <a href="https://github.com/pgquiles/openchamber-jira/issues/81" target="_blank" rel="noopener">#81 JQL passthrough</a>; shows chip “watching unavailable → #81” with 3 fetches, not duplicate Assigned. Collapsed state per-account via <code>host.storage</code> <code>jira:dashboard:collapsed:{account}</code> (quota → in-memory fallback, 5m cache + 60s <code>document.hidden</code> skip). <a href="https://github.com/pgquiles/openchamber-jira/issues/92" target="_blank" rel="noopener">#92</a></p></div>
-        <div class="limit"><span class="lbl">Deep links — paste unfurl</span><p>Paste a Jira URL → validates pinned host (<code>*.atlassian.net</code> + custom), strips query, extracts <code>key-number</code> via <code>isJiraKey</code>, fetches title via <code>host.tracker.get</code> 5m <code>linkCache</code>, copies <code>[[KEY](url) Title]</code> and toasts <code>Copied [[KEY](url) Title]</code>. 401/404 degrades to plain link (no error toast). Detail + palette <strong>Copy link</strong>. Limits: no new host method, pinned proxy origin only. <a href="https://github.com/pgquiles/openchamber-jira/issues/91" target="_blank" rel="noopener">#91</a> · <a href="docs.html#links">Links →</a></p></div>
-        <div class="limit"><span class="lbl">Bulk triage — state-only</span><p>Checkbox per row 44px + <code>Shift+click</code> range + <code>Ctrl/Cmd+click</code> toggle, <code>lastClickedIndex</code>, bottom bar <code>oc-bulk-bar</code> <strong>Move to …</strong> via palette <code>pushOverlay</code> (no second keydown), loops <code>host.tracker.items.updateState</code> per <code>identifier</code> gated by <code>stateUpdate</code> (toast <code>Connect Jira / update extension</code> when missing), 429 3×10s per-item with coalesced toast <code>Moved 4/5 — 1 missing transition</code>; <code>Esc</code> clears via keyboard-router, filter change clears. Hide Assign/label. <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82</a> · <a href="docs.html#bulk">Bulk →</a></p></div>
-        <div class="limit"><span class="lbl">Explain Q&A — ask about issue</span><p><strong>Ask about issue</strong> in peek/detail next to Summarize: pure <code>formatExplainPrompt(item, question)</code> → <code>About KEY: summarizeForChat</code> (800k + 65k×3, 950k cap) + <code>Q: Explain this issue</code> + <code>Issue: KEY url</code>, slice to 2MB, <code>host.compose({text, mode:'append'})</code> + cite key, fallback chip + toast <code>Copied for chat</code> when <code>host.compose</code> missing, XSS safe plain text, no token leak, single <code>createKeyboardRouter</code>. <a href="https://github.com/pgquiles/openchamber-jira/issues/93" target="_blank" rel="noopener">#93</a></p></div>
-        <div class="limit"><span class="lbl">Commit/PR — copy + insert</span><p><strong>Copy commit message</strong> <code>KEY: summary</code> + <code>Issue: KEY url</code> (<code>(no summary)</code> fallback, never <code>undefined</code>) via <code>navigator.clipboard.writeText</code> + <code>host.toast({copy:{text}})</code> fallback, toast “Copied commit message”; <strong>Insert PR description</strong> <code>summary + summarizeForChat</code> (950k cap, total ≤2MB slice) via <code>host.compose({text, mode:'append'})</code> + chip + toast “Copied for PR” when <code>host.compose</code> missing. Pure helpers, XSS plain text, 44px target, no <code>host.fetch</code>. <a href="https://github.com/pgquiles/openchamber-jira/issues/95" target="_blank" rel="noopener">#95</a> · <a href="docs.html#commit">Commit/PR →</a></p></div>
-        <div class="limit"><span class="lbl">Updates — rate & quota</span><p>Reads honour <code>Retry-After</code> for up to 3 attempts and 10s total; bulk Move coalesces 429 3×10s per-item into one toast (no duplicate), <code>host.storage</code> missing/quota → in-memory fallback, <code>document.hidden</code> + 429 degrade without throw — <code>npm run verify</code> green.</p></div>
-        <div class="limit"><span class="lbl">Home widget — glanceable (#101)</span><p>Widget uses <code>host.tracker.list({state:'open', people:'me'})</code> + <code>host.storage</code> <code>jira:recent:{account}</code> via pure <code>formatWidgetSnapshot</code> (assigned + dueToday local <code>YYYY-MM-DD</code> + 2 recent keys); tap opens panel tab <a href="https://github.com/pgquiles/openchamber-jira/issues/96" target="_blank" rel="noopener">#96</a> else <code>host.openUrl('/browse/{id}')</code> fallback. No new scopes, no <code>host.fetch</code>, token stays in proxy (<code>service/main.ts:54</code>). 401/404 → stale counts + <code>Connect Jira / update extension</code> chip, no throw. <a href="https://github.com/pgquiles/openchamber-jira/issues/101" target="_blank" rel="noopener">#101</a></p></div>
-        <div class="limit"><span class="lbl">Siri / Spotlight — intents (#102)</span><p>Siri <code>Show my Jira queue</code> / <code>Open ENG-123</code> via <code>host.tracker.list({state:'open', people:'me'})</code> → <code>formatIntentResponse</code> ( <code>previewJql</code> + <code>summarizeForChat(first)</code> + <code>Q: query</code> + <code>Issue: KEY url</code>, 950k→2MB slice, plain text, never <code>Bearer/token</code>) + <code>host.openUrl</code> fallback; Spotlight via <code>indexSpotlightEntry({key,title,url: browse/{id} fallback})</code>. 2 MB+ queue truncated to 950k cap + 2 MB slice, XSS literal. Single <code>createKeyboardRouter</code>/<code>overlayStack</code>. <a href="https://github.com/pgquiles/openchamber-jira/issues/102" target="_blank" rel="noopener">#102</a></p></div>
-        <div class="limit"><span class="lbl">Share sheet → link (#99)</span><p>OS share (text/link/image) → <code>parseSharePayload({text,url,image})</code> scans <code>url+text</code> for <code>isJiraKey [A-Z][A-Z0-9_]+-\d+</code> (prefers url, normalizes to <code>/browse/{id}</code> when host missing), recent picker reuses <code>host.storage jira:recent:{account}</code> + <code>pushOverlay</code>/<code>overlayStack</code> (single <code>createKeyboardRouter</code>), <code>host.compose({text: `[[KEY](url) Title]`})</code> chip + toast, XSS plain text never <code>innerHTML</code>; draft path gated — no write without <a href="https://github.com/pgquiles/openchamber-jira/issues/94" target="_blank" rel="noopener">#94</a> (<a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>) → toast “Draft needs #94 / Draft preview needs #94”. <a href="https://github.com/pgquiles/openchamber-jira/issues/99" target="_blank" rel="noopener">#99</a></p></div>
-        <div class="limit"><span class="lbl">Push quick actions — Open / Move / Reply (#100)</span><p>Push with <strong>Open / Move / Reply</strong> gated on paired relay — check <code>host.storage jira:relay:paired</code> (disabled if missing → toast “Pair device in Settings → Machines”), <code>host.tracker.items.updateState</code> loop as <a href="https://github.com/pgquiles/openchamber-jira/issues/82" target="_blank" rel="noopener">#82</a> bulk (gated toast when missing <code>stateUpdate</code>, 429 3×10s coalesced, one toast “Moved 4/5 — 1 missing transition”), Reply <code>comments.create</code> ADF (403/429 toast), revoke per-device via <code>host.storage.delete</code> no throw; single <code>createKeyboardRouter</code>/<code>overlayStack</code>, no <code>host.registerPalette</code>/raw JQL/<code>attachments.upload</code>. <a href="https://github.com/pgquiles/openchamber-jira/issues/100" target="_blank" rel="noopener">#100</a></p></div>
+            <div class="limits">
+        <div class="limit"><span class="lbl">Cloud only</span><p>Jira Cloud only — Server and Data Center are refused.</p></div>
+        <div class="limit"><span class="lbl">No issue authoring</span><p>It doesn't create, edit or delete issues. That's tracked in <a href="https://github.com/pgquiles/openchamber-jira/issues/2" target="_blank" rel="noopener">#2</a> (upstream <a href="https://github.com/openchamber/openchamber/issues/7647" target="_blank" rel="noopener">openchamber#7647</a>).</p></div>
+        <div class="limit"><span class="lbl">Transition screens</span><p>Workflow steps that need extra fields can't be completed here — Jira's error names what's missing, and the header opens the issue in Jira to finish it.</p></div>
+        <div class="limit"><span class="lbl">Attachments</span><p>Images show as thumbnails with a lightbox; upload is not yet supported (<a href="https://github.com/pgquiles/openchamber-jira/issues/79" target="_blank" rel="noopener">#79</a>).</p></div>
       </div>
-    </div>
-  </section>
 
   <section class="section" id="roadmap">
     <div class="shell">
@@ -521,7 +423,7 @@
           <span class="r-labels"><span class="chip no">upstream</span><span class="chip info">jira</span></span>
         </a></li>
       </ul>
-      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: the rail panel's <strong>Open issue</strong> detail tab, several sites per account, saved filters, item rows, the reply box, account health, boards and sprints — each live-verified, 0.4.0 through 0.6.1 — plus key autocomplete/hover, branch hint, NL→JQL preview and summarize-to-chat (0.7.0), quick-filter presets + recent searches and Start work plus refreshed screenshots captions (0.8.0), keyboard nav + palette, attachment viewer + inbox local-first (0.8.x), phone tab gate + thumb workflow with offline queue and calendar intent (0.9.0), dashboard My Work + deep-link paste unfurl + bulk checkbox bar (state-only) (0.10.0), Explain Q&A + Commit/PR helpers (0.10.1), home widget / Live Activity + Siri/Shortcuts + Spotlight (0.11.0), share sheet link + push quick actions (0.11.0).</p>
+      <p style="margin-top:18px;font-size:14px;color:var(--ink-2)">Recently shipped: <strong>0.11.0</strong> is current — phone tab, dashboard, deep links, bulk bar, issue helpers and mobile intents. See <a href="https://github.com/pgquiles/openchamber-jira/releases" target="_blank" rel="noopener">Releases</a> and <a href="docs.html">Docs</a> for the rest.</p>
       <p style="margin-top:18px"><a href="https://github.com/pgquiles/openchamber-jira/issues" target="_blank" rel="noopener" style="font-weight:600;color:var(--jira)">All issues and labels →</a></p>
     </div>
   </section>

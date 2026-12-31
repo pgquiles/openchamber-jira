@@ -1,26 +1,25 @@
 import {readFileSync} from 'node:fs';
 const index = readFileSync('site/index.html','utf8');
-test('screenshotsIntroMentionsNewHelpers', () => {
-  expect(index).toContain('autocomplete');
-  expect(index).toContain('branch hint');
-  expect(index).toContain('Summarize to chat');
+test('screenshotsIntroIsConcise', () => {
+  expect(index).toContain('Screenshots from OpenChamber');
+  expect(index).not.toContain('pgquiles.atlassian.net');
+  expect(index).not.toContain('1440×900@2×');
+  expect(index).not.toContain('CDP');
 });
-test('railPanelCaptionMentionsHelpers', () => {
+test('railPanelCaptionIsConcise', () => {
   expect(index).toContain('Your plate, beside the chat');
-  // cap 01 body must mention at least two of the new helpers
-  expect(index).toContain('pasted-key chips');
-  expect(index).toContain('branch hint');
-  expect(index).toContain('Summarize to chat');
+  expect(index).not.toContain('pasted-key chips');
+  expect(index).not.toContain('host.compose');
+  expect(index).not.toContain('host.storage');
 });
-test('docsRailPanelStaysSynced', () => {
-  const docs = readFileSync('site/docs.html','utf8');
-  expect(docs).toContain('chips pasted keys');
-  expect(docs).toContain('Quick-filter presets');
-  expect(docs).toContain('Start work');
+test('featuresAreEightHighLevel', () => {
+  expect(index).toContain('Eight ways it removes');
+  const count = (index.match(/class="feature"/g) || []).length;
+  expect(count).toBe(8);
 });
-test('roadmapMentions071', () => {
-  expect(index).toContain('quick filters');
-  expect(index).toContain('Start work');
+test('roadmapIsConcise', () => {
+  expect(index).toContain('0.11.0</strong> is current');
+  expect(index).not.toContain('quick filters');
 });
 test('liveVerificationRecordsDeferral', () => {
   const md = readFileSync('docs/live-verification.md','utf8');
