@@ -74,7 +74,7 @@
       trigger.addEventListener('click', () => {
         const source = trigger.querySelector('img');
         if (!source || !viewer || !caption) return;
-        viewer.src = source.currentSrc || source.src;
+        viewer.src = source.getAttribute('data-full') || source.currentSrc || source.src;
         viewer.alt = source.alt;
         caption.textContent = trigger.getAttribute('data-caption') || '';
         lightbox.showModal();
