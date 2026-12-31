@@ -248,7 +248,7 @@
           <h2>Every surface,<br>one <em>thread.</em></h2>
         </div>
         <div class="intro">
-          <p>Seven captures from a live run against a Jira Cloud test site: the rail panel and its peek, the board and its scopes, the composer picker in both states, the issue detail, and the account card — plus callouts for paste-key autocomplete/hover, branch hint <code>feature/OPS-123-…</code> + Copy, NL→JQL preview with Apply, Summarize to chat, quick-filter presets + recent, and Start work (<span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span>). Click any capture to see it full size.</p>
+          <p>Eleven captures from a live run against a Jira Cloud test site <code>pgquiles.atlassian.net</code> (project <code>OCT</code>, board 4, 8 issues) via headless Chrome CDP <code>1440×900@2×</code> — the rail panel and its peek, the board and its scopes, the composer picker in both states, the issue detail and the account card, plus My Work dashboard, bulk checkbox bar, Explain + Commit/PR helpers and the phone panel (<code>390×844@2×</code>) — with callouts for paste-key autocomplete/hover, branch hint <code>feature/OCT-1-…</code> + Copy, NL→JQL preview with Apply, Summarize to chat, quick-filter presets + recent, Start work (<span class="kbd">Ctrl</span>/<span class="kbd">Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span>), dashboard + bulk + Ask + Commit/PR + phone responsive. Click any capture to see it full size.</p>
         </div>
       </div>
       <div class="shots">
@@ -334,6 +334,54 @@
           <figcaption>
             <span class="cap-num">07</span>
             <span class="cap-body"><b>Connect once, choose what syncs</b>The token stays in OpenChamber. Project mapping and session comments are opt-in, and Add account stays one click away.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot-card wide">
+          <div class="frame">
+            <button class="zoom" type="button" data-zoom data-caption="My Work, at a glance">
+              <img src="assets/screenshots/dashboard.png" alt="Jira My Work dashboard showing Assigned to me, Watching, Reported by me and Recent groups with badge counts and collapsed storage key" width="2880" height="1800" loading="lazy">
+              <span class="zoom-hint" aria-hidden="true">&#10530;</span>
+            </button>
+          </div>
+          <figcaption>
+            <span class="cap-num">08</span>
+            <span class="cap-body"><b>My Work, at a glance</b>Dashboard groups — Assigned / Watching / Reported / Recent — with badge counts, View all links and collapsed state in <code>host.storage</code> <code>jira:dashboard:collapsed</code>; Watching 400 shows “watching unavailable → #81”.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot-card wide">
+          <div class="frame">
+            <button class="zoom" type="button" data-zoom data-caption="Bulk triage — check, then Move">
+              <img src="assets/screenshots/bulk-bar.png" alt="Issue list with checkboxes checked and bulk bar showing Move via palette, with Shift-range and 429 coalesced toast" width="2880" height="1800" loading="lazy">
+              <span class="zoom-hint" aria-hidden="true">&#10530;</span>
+            </button>
+          </div>
+          <figcaption>
+            <span class="cap-num">09</span>
+            <span class="cap-body"><b>Bulk triage — check, then Move</b>Checkbox per row (44 px targets) with Shift-range, bottom Move bar via <code>overlayStack</code> palette, Esc clears, 429 <code>3×10 s</code> coalesced toast <code>Moved 4/5</code>.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot-card wide">
+          <div class="frame">
+            <button class="zoom" type="button" data-zoom data-caption="Ask + Commit/PR in the peek">
+              <img src="assets/screenshots/ask-commit.png" alt="Issue peek showing Ask about issue, Copy commit message and Insert PR description buttons with 950k cap and 2MB slice" width="2880" height="1800" loading="lazy">
+              <span class="zoom-hint" aria-hidden="true">&#10530;</span>
+            </button>
+          </div>
+          <figcaption>
+            <span class="cap-num">10</span>
+            <span class="cap-body"><b>Ask + Commit/PR in the peek</b>Explain Q&A asks via <code>host.compose</code> with <code>summarizeForChat</code> 950 k → 2 MB slice, plus <code>Copy commit message</code> and <code>Insert PR description</code> with clipboard + toast fallback, no token.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot-card">
+          <div class="frame">
+            <button class="zoom" type="button" data-zoom data-caption="On the phone — swipe and sheet">
+              <img src="assets/screenshots/panel-phone.png" alt="Phone panel at 390×844 showing stacked filters, swipe row with bottom-sheet status preview, 44px thumb targets and offline FAB" width="780" height="1688" loading="lazy">
+              <span class="zoom-hint" aria-hidden="true">&#10530;</span>
+            </button>
+          </div>
+          <figcaption>
+            <span class="cap-num">11</span>
+            <span class="cap-body"><b>On the phone — swipe and sheet</b>Responsive <code>panel.mobile: true</code> at <code>390×844@2×</code>: filters stacked, swipe-right status preview (no write), 44 px targets, pull-to-refresh, offline <code>+ New</code> FAB (50-cap) and <code>Add to Calendar</code> — see <a href="docs.html#on-the-phone">docs</a>.</span>
           </figcaption>
         </figure>
       </div>
