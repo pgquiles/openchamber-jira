@@ -76,13 +76,17 @@
         <h2><span class="h-num">01</span>Requirements</h2>
         <ul>
           <li><strong>OpenChamber 2.12.0 or newer</strong> (dashboard + desktop session comments). The manifest declares <code>engines.openchamber: "&gt;=2.12.0"</code>. 2.10.0 was the first release that keeps the Jira site with each account; 2.12.0 adds dashboard and fixes desktop session comments (<a href="https://github.com/openchamber/openchamber/issues/8947" target="_blank" rel="noopener">openchamber#8947</a>).</li>
-          <li><strong>A Jira Cloud site.</strong> A <code>*.atlassian.net</code> site or a custom domain that reports <code>deploymentType: "Cloud"</code> from <code>/rest/api/3/serverInfo</code>. Jira Server and Data Center are refused.</li>
+          <li><strong>A Jira Cloud site.</strong> A <code>*.atlassian.net</code> site or a custom domain that reports <code>deploymentType: "Cloud"</code> from <code>/rest/api/3/serverInfo</code>. Jira Server and Data Center are refused — see the separate counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> (REST API v2, wiki markup) for self-hosted Jira.</li>
           <li><strong>A licensed Jira user</strong> who can browse the projects you want to see. The token acts as that user.</li>
           <li><strong>Permission to install a local extension</strong> in OpenChamber (a folder or a ZIP).</li>
         </ul>
         <div class="callout info">
           <span class="callout-title">No extra server</span>
           <p>The extension is a local service started by OpenChamber. You do not run a daemon, create a database, or expose a port. It reaches Jira only through OpenChamber's outbound proxy.</p>
+        </div>
+        <div class="callout">
+          <span class="callout-title">Using Jira Data Center or Server?</span>
+          <p>This extension is Jira Cloud only (REST API v3 + ADF). For self-hosted Jira, use the separate counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> — REST API v2, wiki markup, same OpenChamber model (rail panel, board, picker, detail) — which refuses Jira Cloud, just as this extension refuses Server/Data Center. No shared code or coupling.</p>
         </div>
       </section>
 
@@ -145,7 +149,7 @@
             <tr><td>A board that worked now lists nothing</td><td>The token was revoked or expired after connecting. Jira answers a search with an empty result for an invalid credential, so the account can still read “Connected”. Create a new token and reconnect.</td></tr>
             <tr><td>403</td><td>The account or token lacks the permission for that project, or Jira denied the call. If connect says the account cannot browse any project, add it to one (or check the token scopes) and connect again.</td></tr>
             <tr><td>404</td><td>The issue or project moved or was deleted, or this account cannot see it. Check the key in Jira and the account's project access.</td></tr>
-            <tr><td>“Only Jira Cloud is supported”</td><td>The URL is Jira Server or Data Center, or <code>serverInfo</code> reports another deployment type.</td></tr>
+            <tr><td>“Only Jira Cloud is supported”</td><td>The URL is Jira Server or Data Center, or <code>serverInfo</code> reports another deployment type — see the counterpart <a href="https://github.com/whjvenyl/openchamber-jira-dc" target="_blank" rel="noopener">whjvenyl/openchamber-jira-dc</a> for self-hosted Jira (REST API v2, wiki markup).</td></tr>
             <tr><td>Timeout or network error</td><td>OpenChamber's proxy could not reach the site. Check the URL, VPN, and proxy settings.</td></tr>
           </tbody>
         </table>

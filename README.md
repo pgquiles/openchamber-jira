@@ -15,7 +15,9 @@ it and reaches Jira only through OpenChamber's outbound proxy.
 - Latest ZIP: <https://github.com/pgquiles/openchamber-jira/releases/latest/download/openchamber-jira.zip>
 
 Requires OpenChamber **2.12.0** or newer, and a Jira **Cloud** site. Jira Server
-and Data Center are refused. 2.12.0 adds dashboard My Work and fixes desktop session comments; 2.10.0 was the first release that keeps the Jira site with each account, so several sites can be connected at once.
+and Data Center are refused — see the separate counterpart [whjvenyl/openchamber-jira-dc](https://github.com/whjvenyl/openchamber-jira-dc) (REST API v2, wiki markup) for Data Center and Server. 2.12.0 adds dashboard My Work and fixes desktop session comments; 2.10.0 was the first release that keeps the Jira site with each account, so several sites can be connected at once.
+
+> **Using Jira Data Center or Server?** This extension is Jira Cloud only (REST API v3 + ADF). Use [whjvenyl/openchamber-jira-dc](https://github.com/whjvenyl/openchamber-jira-dc) for Data Center and Server (REST API v2, wiki markup) — it refuses Jira Cloud, just as this extension refuses Server/Data Center. No shared code or coupling.
 
 ## Install
 
@@ -202,7 +204,7 @@ manifest change for Jira.
 | No reply box in the issue detail | The reply box needs OpenChamber 2.10.0 or newer (the extension floor) and the **Add comments** permission; a failed reply shows Jira's own message. |
 | Can't change status in the composer picker's preview | Expected: that preview only selects and links. Open the issue from the **issues board**; its detail has the state menu. |
 | 429 | Jira rate-limited the site. The extension waits for `Retry-After` on reads (up to 3 attempts, 10 s total) and shows Jira's message with the reset time when it gives up. Writes are not retried. |
-| “Only Jira Cloud is supported” | The URL points at Jira Server or Data Center. |
+| “Only Jira Cloud is supported” | The URL points at Jira Server or Data Center — see the counterpart [whjvenyl/openchamber-jira-dc](https://github.com/whjvenyl/openchamber-jira-dc) for those deployments. |
 | A transition fails | The workflow screen requires fields the tracker contract cannot fill. Complete that step in Jira. |
 
 
@@ -276,7 +278,7 @@ manifest change for Jira.
 
 ## Limits and known behavior
 
-- Jira **Cloud** only.
+- Jira **Cloud** only. For Server and Data Center use the counterpart [whjvenyl/openchamber-jira-dc](https://github.com/whjvenyl/openchamber-jira-dc) (REST API v2, wiki markup).
 - Comments are read in one page of up to 100 per issue. If the newest comments
   still exceed OpenChamber's response size, the oldest ones are left out.
 - The picker reads up to 100 issues per page; more pages are available through
